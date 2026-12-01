@@ -1782,7 +1782,7 @@
                 <div class="node-sub">1h single-repo GH token · Helm/Argo preview trigger</div>
               </button>
               <button type="button" class="arch-node" data-node="mcp" data-accent="sky">
-                <div class="node-name"><code class="mono">computer-control-mcp</code> Gateway</div>
+                <div class="node-name"><code class="mono">k8s-agent-sandbox-mcp</code> Gateway</div>
                 <div class="node-sub">K8s Exec API · Binary tar · <code class="mono">owner-hash</code> guard</div>
               </button>
             </div>
@@ -2281,7 +2281,7 @@
   <footer>
     <div class="container footer-inner">
       <div>
-        <strong style="color:var(--text-primary);">Internal Autonomous Coding Platform RFC</strong> · Built on <code class="mono">kubernetes-sigs/agent-sandbox</code> (<code class="mono">v1beta1</code>) &amp; <code class="mono">computer-control-mcp</code>
+        <strong style="color:var(--text-primary);">Internal Autonomous Coding Platform RFC</strong> · Built on <code class="mono">kubernetes-sigs/agent-sandbox</code> (<code class="mono">v1beta1</code>) &amp; <code class="mono">k8s-agent-sandbox-mcp</code>
       </div>
       <div style="display:flex; gap:16px; flex-wrap:wrap;">
         <a data-gh-path="" href="https://github.com/kubernetes-sigs/agent-sandbox" target="_blank" rel="noopener noreferrer" style="color:var(--accent-sky);">Source Repository ↗</a>
@@ -2355,7 +2355,7 @@
           trustClass: 'badge-violet',
           connections: ['mcp'],
           responsibilities: [
-            'Connects directly to the in-cluster computer-control-mcp Gateway over Streamable HTTP.',
+            'Connects directly to the in-cluster k8s-agent-sandbox-mcp Gateway over Streamable HTTP.',
             'Zero kubectl, zero gcloud cluster credentials, and zero local Docker required to onboard new engineers.',
             'Authenticates with short-lived Google OIDC identity tokens via Cloud IAP / Envoy JWT verification.'
           ],
@@ -2390,7 +2390,7 @@
           connections: ['router', 'mcp', 'broker'],
           responsibilities: [
             'Executes the autonomous LLM reasoning loop using Chief/Worker tiered model routing (Frontier Planner/Reviewer + Fast/Cheap Execution Worker).',
-            'Routes untrusted code/shell operations to computer-control-mcp and privileged SCM/deploy calls to the Scoped Broker.',
+            'Routes untrusted code/shell operations to k8s-agent-sandbox-mcp and privileged SCM/deploy calls to the Scoped Broker.',
             'Stateless pod design allows horizontal autoscaling during fleet migrations (e.g. 15 parallel repos).'
           ],
           boundary: 'Strictly holds Claude / Gemini API keys and Slack Bot Token outside the sandbox pod. Even total compromise of the sandbox container cannot read LLM keys.',
@@ -2417,7 +2417,7 @@
         mcp: {
           plane: '2. Trusted Orchestration Plane',
           accent: 'sky',
-          title: 'computer-control-mcp Gateway',
+          title: 'k8s-agent-sandbox-mcp Gateway',
           namespace: 'GKE ns: agent-control-plane',
           trust: 'Tenant-Guarded Exec Gateway',
           trustClass: 'badge-sky',
@@ -2566,7 +2566,7 @@
             },
             {
               title: 'Autonomous Edit & Unit Test Loop',
-              route: 'Fast Worker Tier → computer-control-mcp → gVisor Pod',
+              route: 'Fast Worker Tier → k8s-agent-sandbox-mcp → gVisor Pod',
               badge: 'Tiered Fast Model',
               badgeClass: 'badge-sky',
               desc: 'Planner diagnoses missing null guard in CouponValidator. Fast Worker executes iterative read/write/pytest turns inside the isolated gVisor pod until unit tests pass.',
@@ -2644,7 +2644,7 @@
             },
             {
               title: 'Ingest Diff + Review Context & Patch',
-              route: 'Agent Worker → computer-control-mcp',
+              route: 'Agent Worker → k8s-agent-sandbox-mcp',
               badge: 'Scoped Edits',
               badgeClass: 'badge-sky',
               desc: 'Orchestrator injects the PR diff and inline review threads into the LLM loop, applies surgical patches via sandbox_write_file, and runs linters + unit tests.',
@@ -3169,7 +3169,7 @@ CMD ["sleep", "infinity"]`
           badgeClass: 'badge-emerald',
           items: [
             { text: 'kubernetes-sigs/agent-sandbox v1beta1 controller + SandboxTemplate + SandboxWarmPool', done: true },
-            { text: 'computer-control-mcp Host/Orchestrator server over K8s Exec API + binary-safe tar streaming', done: true },
+            { text: 'k8s-agent-sandbox-mcp Host/Orchestrator server over K8s Exec API + binary-safe tar streaming', done: true },
             { text: 'Kustomize overlays for local kind (runc) and GKE Agent Sandbox (runtimeClassName: gvisor)', done: true }
           ]
         },
@@ -3372,7 +3372,7 @@ CMD ["sleep", "infinity"]`
           badge: 'Human-to-Machine · Auto-Refreshed OAuth 2.1',
           summary: 'Engineers add the HTTPS MCP endpoint once. The CLI discovers OAuth metadata automatically, opens SSO in the browser once (PKCE), caches the refresh token in the OS keyring, and refreshes Bearer JWTs silently forever — zero token-copying scripts.',
           steps: [
-            ['1. One-Time CLI Setup', 'agy mcp add computer-control https://sandbox-mcp.example.com/mcp'],
+            ['1. One-Time CLI Setup', 'agy mcp add k8s-agent-sandbox https://sandbox-mcp.example.com/mcp'],
             ['2. OAuth Discovery', 'Gateway returns 401 + WWW-Authenticate pointing to /.well-known/oauth-protected-resource (Google Workspace / Okta / Keycloak).'],
             ['3. Browser PKCE + Keyring', 'CLI completes SSO login once and auto-refreshes Authorization: Bearer <JWT> silently in the background.'],
             ['4. JWKS Verification', 'FastMCP TokenVerifier validates JWT signature, iss, aud, exp, and hd == "example.com" on every request → ContextVar CallerIdentity(sub, email, groups).']
@@ -3390,7 +3390,7 @@ caller.role     = "member"   # derived from IdP group claims`
         },
         m2m: {
           badge: 'Machine-to-Machine · Slack DM & PR Bot Delegation',
-          summary: 'When an engineer DMs @agent in Slack (even from a phone with their laptop closed), the Slack Bot Orchestrator pod calls computer-control-mcp using Kubernetes M2M auth plus an On-Behalf-Of user header — keeping every teammate\'s DMs strictly isolated AND enabling phone-to-laptop handoff.',
+          summary: 'When an engineer DMs @agent in Slack (even from a phone with their laptop closed), the Slack Bot Orchestrator pod calls k8s-agent-sandbox-mcp using Kubernetes M2M auth plus an On-Behalf-Of user header — keeping every teammate\'s DMs strictly isolated AND enabling phone-to-laptop handoff.',
           steps: [
             ['1. Slack DM Webhook', 'Engineer DMs @agent in Slack → Slack sends HMAC-signed webhook (X-Slack-Signature, user=U0123ABC, channel_type=im).'],
             ['2. Identity Resolution', 'Orchestrator verifies Slack signature and resolves U0123ABC → alice@example.com via Slack users.info API.'],
@@ -3399,7 +3399,7 @@ caller.role     = "member"   # derived from IdP group claims`
           ],
           codeTitle: 'In-Cluster M2M Request · Slack Orchestrator → MCP Gateway',
           code: `POST /mcp HTTP/1.1
-Host: computer-control-mcp.agent-control-plane.svc:8080
+Host: k8s-agent-sandbox-mcp.agent-control-plane.svc:8080
 Authorization: Bearer <K8s-Projected-ServiceAccount-JWT>   # Proves caller IS slack-orchestrator
 X-On-Behalf-Of: alice@example.com                          # Trusted ONLY from verified M2M bot SA
 X-Slack-Thread: D998877:1733090000.001200                  # Binds thread ↔ SandboxClaim PVC

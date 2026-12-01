@@ -2070,6 +2070,33 @@
           </div>
         </div>
       </div>
+
+      <!-- AuthN / AuthZ Without Tailscale (OAuth 2.1 PKCE + M2M On-Behalf-Of) -->
+      <div class="card-surface" style="margin-top: 20px;" id="authn-authz">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:10px; flex-wrap:wrap;">
+          <div>
+            <h3 style="font-size:1.02rem; font-weight:700;">Authentication &amp; Authorization (No Tailscale / No VPN Required)</h3>
+            <p style="font-size:0.82rem; color:var(--text-secondary); margin-top:2px;">
+              Combines native <strong>MCP OAuth 2.1 + PKCE</strong> for engineer laptops with <strong>M2M Projected ServiceAccount JWT + <code class="mono">X-On-Behalf-Of</code></strong> for headless Slack DMs &amp; PR bots.
+            </p>
+          </div>
+          <span class="badge badge-emerald">Zero-VPN · Standard OAuth 2.1 + K8s TokenReview</span>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 16px;" role="tablist" aria-label="AuthN and AuthZ patterns">
+          <button type="button" class="btn-primary auth-tab-btn" data-auth-tab="human" aria-selected="true" style="cursor:pointer;">
+            1. Engineer CLI (OAuth 2.1 PKCE)
+          </button>
+          <button type="button" class="btn-ghost auth-tab-btn" data-auth-tab="m2m" aria-selected="false" style="cursor:pointer;">
+            2. Slack DM / Bot (M2M + On-Behalf-Of)
+          </button>
+          <button type="button" class="btn-ghost auth-tab-btn" data-auth-tab="rbac" aria-selected="false" style="cursor:pointer;">
+            3. Authorization &amp; Anti-Spoofing
+          </button>
+        </div>
+
+        <div id="authTabPanel"></div>
+      </div>
     </section>
 
     <!-- Section 4: Live Interactive Team Cost Calculator -->
@@ -3336,6 +3363,124 @@ CMD ["sleep", "infinity"]`
       }
 
       renderSnippetTab();
+
+      /* =========================================================
+       * 6. INTERACTIVE AUTHN / AUTHZ (ZERO-TAILSCALE) TABS
+       * ========================================================= */
+      const AUTH_TABS = {
+        human: {
+          badge: 'Human-to-Machine · Auto-Refreshed OAuth 2.1',
+          summary: 'Engineers add the HTTPS MCP endpoint once. The CLI discovers OAuth metadata automatically, opens SSO in the browser once (PKCE), caches the refresh token in the OS keyring, and refreshes Bearer JWTs silently forever — zero token-copying scripts.',
+          steps: [
+            ['1. One-Time CLI Setup', 'agy mcp add computer-control https://sandbox-mcp.example.com/mcp'],
+            ['2. OAuth Discovery', 'Gateway returns 401 + WWW-Authenticate pointing to /.well-known/oauth-protected-resource (Google Workspace / Okta / Keycloak).'],
+            ['3. Browser PKCE + Keyring', 'CLI completes SSO login once and auto-refreshes Authorization: Bearer <JWT> silently in the background.'],
+            ['4. JWKS Verification', 'FastMCP TokenVerifier validates JWT signature, iss, aud, exp, and hd == "example.com" on every request → ContextVar CallerIdentity(sub, email, groups).']
+          ],
+          codeTitle: 'HTTP Request · Engineer Laptop → MCP Gateway',
+          code: `POST /mcp HTTP/2
+Host: sandbox-mcp.example.com
+Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6...  # Auto-refreshed by CLI
+
+# Gateway extracts verified identity (cannot be forged):
+caller.type     = "human"
+caller.email    = "alice@example.com"
+caller.owner_id = sha256(iss + ":" + sub)[:32]
+caller.role     = "member"   # derived from IdP group claims`
+        },
+        m2m: {
+          badge: 'Machine-to-Machine · Slack DM & PR Bot Delegation',
+          summary: 'When an engineer DMs @agent in Slack (even from a phone with their laptop closed), the Slack Bot Orchestrator pod calls computer-control-mcp using Kubernetes M2M auth plus an On-Behalf-Of user header — keeping every teammate\'s DMs strictly isolated AND enabling phone-to-laptop handoff.',
+          steps: [
+            ['1. Slack DM Webhook', 'Engineer DMs @agent in Slack → Slack sends HMAC-signed webhook (X-Slack-Signature, user=U0123ABC, channel_type=im).'],
+            ['2. Identity Resolution', 'Orchestrator verifies Slack signature and resolves U0123ABC → alice@example.com via Slack users.info API.'],
+            ['3. M2M Token + On-Behalf-Of', 'Orchestrator attaches its 1h auto-rotated K8s Projected ServiceAccount JWT (verified via TokenReview API) + X-On-Behalf-Of: alice@example.com.'],
+            ['4. Private DM + Laptop Handoff', 'Claim is stamped owner=sha256("alice@example.com"). Bob\'s DM can never see Alice\'s sandbox — and Alice can open her laptop CLI later to attach directly into the exact same sandbox!']
+          ],
+          codeTitle: 'In-Cluster M2M Request · Slack Orchestrator → MCP Gateway',
+          code: `POST /mcp HTTP/1.1
+Host: computer-control-mcp.agent-control-plane.svc:8080
+Authorization: Bearer <K8s-Projected-ServiceAccount-JWT>   # Proves caller IS slack-orchestrator
+X-On-Behalf-Of: alice@example.com                          # Trusted ONLY from verified M2M bot SA
+X-Slack-Thread: D998877:1733090000.001200                  # Binds thread ↔ SandboxClaim PVC
+
+# Gateway stamps SandboxClaim:
+metadata.labels["sandbox.mcp/owner-id"] = sha256("alice@example.com")[:32]
+# Result: Alice's DM sandbox is invisible to Bob's DM, and reachable from Alice's laptop CLI!`
+        },
+        rbac: {
+          badge: 'Object-Level Authorization · Anti-Spoofing & Anti-Enumeration',
+          summary: 'Authentication proves who is calling; authorization enforces what they can touch on every single tool call — preventing cross-engineer IDOR, header spoofing, and resource exhaustion.',
+          steps: [
+            ['Anti-Spoofing Guard', 'X-On-Behalf-Of is strictly IGNORED/REJECTED on human OAuth tokens. Only verified M2M ServiceAccount tokens (system:serviceaccount:agent-control-plane:orchestrator) may delegate identity.'],
+            ['Role-Based Quotas', 'member: max 3 concurrent claims, own claims only | bot: thread-scoped claims with mandatory audit metadata | admin: all_in_namespace=true & force-delete.'],
+            ['Label-Filtered Listing', 'sandbox_list always injects label_selector="sandbox.mcp/owner-id=<caller.owner_id>" (unless caller.role == "admin").'],
+            ['Constant-404 IDOR Defense', 'If Bob passes Alice\'s claim name to sandbox_exec or sandbox_read_file, Gateway checks handle.owner_id != caller.owner_id and returns "SandboxClaim not found" (prevents probing).']
+          ],
+          codeTitle: 'Gateway Authorization Check · Executed Before Every K8s Exec',
+          code: `def authorize_claim_access(caller: CallerIdentity, claim: SandboxClaim) -> None:
+    if caller.role == "admin":
+        return
+    claim_owner = claim.metadata.labels.get("sandbox.mcp/owner-id")
+    if claim_owner != caller.owner_id:
+        # Constant 404 prevents cross-member claim name enumeration
+        raise SandboxNotFoundError(f"SandboxClaim '{claim.name}' not found")
+
+# Spoofing defense on incoming request:
+if "X-On-Behalf-Of" in headers and not caller.is_trusted_m2m_orchestrator:
+    raise PermissionError("Delegated identity header forbidden for non-M2M callers")`
+        }
+      };
+
+      const authTabPanel = document.getElementById('authTabPanel');
+      const authTabButtons = document.querySelectorAll('.auth-tab-btn');
+
+      function renderAuthTab(key) {
+        const data = AUTH_TABS[key];
+        if (!data || !authTabPanel) return;
+
+        authTabButtons.forEach((btn) => {
+          const active = btn.getAttribute('data-auth-tab') === key;
+          btn.classList.toggle('btn-primary', active);
+          btn.classList.toggle('btn-ghost', !active);
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+
+        const stepsHtml = data.steps.map(([title, desc]) => (
+          `<div class="layer-pill" style="text-align:left;">
+            <div class="layer-title" style="margin-bottom:4px;">${title}</div>
+            <div class="layer-desc">${desc}</div>
+          </div>`
+        )).join('');
+
+        authTabPanel.innerHTML = `
+          <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
+            <span class="badge badge-sky">${data.badge}</span>
+          </div>
+          <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:14px; line-height:1.55;">
+            ${data.summary}
+          </p>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-bottom:14px;">
+            ${stepsHtml}
+          </div>
+          <div class="terminal-box">
+            <div class="terminal-bar">
+              <div class="terminal-dots"><span></span><span></span><span></span></div>
+              <span class="mono" style="font-size:0.74rem; color:var(--text-muted);">${data.codeTitle}</span>
+            </div>
+            <pre class="terminal-body mono" style="margin:0; white-space:pre-wrap; font-size:0.77rem; line-height:1.55; overflow-x:auto;"></pre>
+          </div>
+        `;
+        authTabPanel.querySelector('pre.terminal-body').textContent = data.code;
+      }
+
+      authTabButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          renderAuthTab(btn.getAttribute('data-auth-tab'));
+        });
+      });
+
+      renderAuthTab('m2m');
     })();
   </script>
 </body>

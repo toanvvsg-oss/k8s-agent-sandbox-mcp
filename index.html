@@ -1,0 +1,3342 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RFC: Internal Autonomous Coding Platform on GKE Agent Sandbox</title>
+  <meta name="description" content="Interactive Architecture RFC for a self-hosted, zero-trust autonomous coding platform ('DIY Devin') on GKE Agent Sandbox with gVisor, WarmPools, Suspended PVCs, and Ephemeral App Previews." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #070a10;
+      --bg-surface: #0d121c;
+      --bg-elevated: #131a28;
+      --bg-hover: #192235;
+      --border-subtle: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --accent-sky: #38bdf8;
+      --accent-sky-soft: rgba(56, 189, 248, 0.12);
+      --accent-emerald: #34d399;
+      --accent-emerald-soft: rgba(52, 211, 153, 0.12);
+      --accent-violet: #a78bfa;
+      --accent-violet-soft: rgba(167, 139, 250, 0.12);
+      --accent-amber: #fbbf24;
+      --accent-amber-soft: rgba(251, 191, 36, 0.12);
+      --accent-rose: #fb7185;
+      --accent-rose-soft: rgba(251, 113, 133, 0.12);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --shadow-card: 0 8px 30px rgba(0, 0, 0, 0.35);
+      --shadow-glow-sky: 0 0 0 1px rgba(56, 189, 248, 0.45), 0 0 24px rgba(56, 189, 248, 0.16);
+      --shadow-glow-emerald: 0 0 0 1px rgba(52, 211, 153, 0.45), 0 0 24px rgba(52, 211, 153, 0.16);
+      --shadow-glow-violet: 0 0 0 1px rgba(167, 139, 250, 0.45), 0 0 24px rgba(167, 139, 250, 0.16);
+      --shadow-glow-amber: 0 0 0 1px rgba(251, 191, 36, 0.45), 0 0 24px rgba(251, 191, 36, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      min-height: 100vh;
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(ellipse 80% 45% at 50% -10%, rgba(56, 189, 248, 0.12), transparent 65%),
+        radial-gradient(ellipse 50% 40% at 90% 20%, rgba(167, 139, 250, 0.08), transparent 60%),
+        linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+
+    code, pre, .mono {
+      font-family: var(--font-mono);
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    /* Sticky Glass Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: rgba(7, 10, 16, 0.82);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(52, 211, 153, 0.22));
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      display: grid;
+      place-items: center;
+      color: var(--accent-sky);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .nav-link {
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      padding: 6px 11px;
+      border-radius: 7px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .nav-link:hover {
+      color: var(--text-primary);
+      background: rgba(148, 163, 184, 0.08);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-ghost, .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .btn-ghost {
+      background: rgba(148, 163, 184, 0.06);
+      border-color: var(--border-subtle);
+      color: var(--text-secondary);
+    }
+
+    .btn-ghost:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+      background: rgba(148, 163, 184, 0.12);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(52, 211, 153, 0.18));
+      border-color: rgba(56, 189, 248, 0.42);
+      color: #e0f2fe;
+    }
+
+    .btn-primary:hover {
+      border-color: var(--accent-sky);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.25));
+      transform: translateY(-1px);
+    }
+
+    /* Main Layout */
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    section {
+      padding: 56px 0;
+      scroll-margin-top: 72px;
+    }
+
+    section + section {
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 54px 0 44px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent-sky);
+      background: var(--accent-sky-soft);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 18px;
+    }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-emerald);
+      box-shadow: 0 0 8px var(--accent-emerald);
+      animation: pulse 2.2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .hero h1 {
+      font-size: clamp(2rem, 4vw, 3.1rem);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.12;
+      max-width: 900px;
+      margin-bottom: 16px;
+      background: linear-gradient(180deg, #ffffff 20%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      font-size: 1.04rem;
+      color: var(--text-secondary);
+      max-width: 780px;
+      margin-bottom: 28px;
+    }
+
+    .hero-sub strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .kpi-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .kpi-label {
+      font-size: 0.74rem;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-size: 1.6rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin-bottom: 4px;
+    }
+
+    .kpi-desc {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    /* Two Sandboxes Comparison Banner */
+    .dual-sandbox-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .sandbox-compare-card {
+      background: linear-gradient(180deg, rgba(19, 26, 40, 0.85), rgba(13, 18, 28, 0.95));
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      position: relative;
+    }
+
+    .sandbox-compare-card.devbox {
+      border-top: 2px solid var(--accent-emerald);
+    }
+
+    .sandbox-compare-card.preview {
+      border-top: 2px solid var(--accent-amber);
+    }
+
+    .compare-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      gap: 10px;
+    }
+
+    .compare-title {
+      font-size: 1rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .compare-meta {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .compare-item {
+      background: rgba(7, 10, 16, 0.55);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 9px 11px;
+    }
+
+    .compare-item span {
+      display: block;
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+
+    .compare-item strong {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* Section Titles */
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .section-tag {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent-sky);
+      margin-bottom: 6px;
+    }
+
+    .section-title {
+      font-size: 1.65rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+    }
+
+    .section-desc {
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+      max-width: 680px;
+      margin-top: 6px;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .badge-sky { color: var(--accent-sky); background: var(--accent-sky-soft); border-color: rgba(56, 189, 248, 0.28); }
+    .badge-emerald { color: var(--accent-emerald); background: var(--accent-emerald-soft); border-color: rgba(52, 211, 153, 0.28); }
+    .badge-violet { color: var(--accent-violet); background: var(--accent-violet-soft); border-color: rgba(167, 139, 250, 0.28); }
+    .badge-amber { color: var(--accent-amber); background: var(--accent-amber-soft); border-color: rgba(251, 191, 36, 0.28); }
+    .badge-rose { color: var(--accent-rose); background: var(--accent-rose-soft); border-color: rgba(251, 113, 133, 0.3); }
+
+    /* 4-Plane Interactive Architecture Explorer */
+    .arch-layout {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .arch-canvas {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .plane-box {
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: rgba(7, 10, 16, 0.6);
+      padding: 14px;
+      position: relative;
+      transition: border-color 0.2s ease;
+    }
+
+    .plane-box[data-plane="triggers"] { border-left: 3px solid var(--accent-violet); }
+    .plane-box[data-plane="control"] { border-left: 3px solid var(--accent-sky); }
+    .plane-box[data-plane="exec"] { border-left: 3px solid var(--accent-emerald); }
+    .plane-box[data-plane="preview"] { border-left: 3px solid var(--accent-amber); }
+
+    .plane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 11px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .plane-title {
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-primary);
+    }
+
+    .plane-ns {
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+
+    .node-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    .node-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+    .node-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .node-grid.cols-1 { grid-template-columns: 1fr; }
+
+    .arch-node {
+      text-align: left;
+      width: 100%;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 11px 12px;
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.16s ease;
+      position: relative;
+      font-family: inherit;
+    }
+
+    .arch-node:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .arch-node.active[data-accent="violet"] { box-shadow: var(--shadow-glow-violet); border-color: var(--accent-violet); background: rgba(167, 139, 250, 0.09); }
+    .arch-node.active[data-accent="sky"] { box-shadow: var(--shadow-glow-sky); border-color: var(--accent-sky); background: rgba(56, 189, 248, 0.09); }
+    .arch-node.active[data-accent="emerald"] { box-shadow: var(--shadow-glow-emerald); border-color: var(--accent-emerald); background: rgba(52, 211, 153, 0.09); }
+    .arch-node.active[data-accent="amber"] { box-shadow: var(--shadow-glow-amber); border-color: var(--accent-amber); background: rgba(251, 191, 36, 0.09); }
+
+    .arch-node.connected {
+      border-style: dashed;
+      border-color: rgba(241, 245, 249, 0.45);
+    }
+
+    .node-name {
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .node-sub {
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      line-height: 1.38;
+    }
+
+    .flow-connector {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 2px 0;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      color: var(--text-muted);
+      flex-wrap: wrap;
+    }
+
+    .flow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(19, 26, 40, 0.9);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+    }
+
+    .flow-pill .arrow {
+      color: var(--accent-sky);
+      font-weight: 700;
+    }
+
+    /* Inspector Panel */
+    .inspector-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      box-shadow: var(--shadow-card);
+      position: sticky;
+      top: 78px;
+    }
+
+    .inspector-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 16px;
+    }
+
+    .inspector-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-top: 6px;
+    }
+
+    .inspector-meta-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .meta-box {
+      background: rgba(7, 10, 16, 0.65);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+
+    .meta-box-label {
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+    }
+
+    .meta-box-val {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .inspector-section {
+      margin-bottom: 16px;
+    }
+
+    .inspector-section:last-child {
+      margin-bottom: 0;
+    }
+
+    .inspector-h4 {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .resp-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .resp-list li {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      padding-left: 16px;
+      position: relative;
+    }
+
+    .resp-list li::before {
+      content: "›";
+      position: absolute;
+      left: 2px;
+      color: var(--accent-sky);
+      font-weight: 700;
+    }
+
+    .boundary-callout {
+      font-size: 0.82rem;
+      line-height: 1.5;
+      padding: 11px 13px;
+      border-radius: 9px;
+      background: rgba(56, 189, 248, 0.07);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      color: #dbeafe;
+    }
+
+    .boundary-callout.danger {
+      background: rgba(251, 113, 133, 0.08);
+      border-color: rgba(251, 113, 133, 0.28);
+      color: #ffe4e6;
+    }
+
+    .tool-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tool-chip {
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--accent-emerald);
+    }
+
+    /* Interactive Workflows Section */
+    .workflow-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .wf-tab {
+      text-align: left;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 13px 15px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      transition: all 0.16s ease;
+      font-family: inherit;
+    }
+
+    .wf-tab:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-elevated);
+    }
+
+    .wf-tab.active {
+      border-color: var(--accent-sky);
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.12), rgba(13, 18, 28, 0.95));
+      color: var(--text-primary);
+      box-shadow: var(--shadow-glow-sky);
+    }
+
+    .wf-tab-code {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--accent-sky);
+      margin-bottom: 4px;
+    }
+
+    .wf-tab-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 3px;
+    }
+
+    .wf-tab-sub {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .wf-stage {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .wf-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .wf-btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .wf-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .timeline-rail {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .step-btn {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      text-align: left;
+      width: 100%;
+      background: rgba(7, 10, 16, 0.45);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+
+    .step-btn:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+
+    .step-btn.active {
+      background: rgba(56, 189, 248, 0.1);
+      border-color: var(--accent-sky);
+      color: var(--text-primary);
+    }
+
+    .step-btn.done {
+      border-color: rgba(52, 211, 153, 0.25);
+    }
+
+    .step-num {
+      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      margin-top: 1px;
+    }
+
+    .step-btn.active .step-num {
+      background: var(--accent-sky);
+      border-color: var(--accent-sky);
+      color: #070a10;
+    }
+
+    .step-btn.done .step-num {
+      background: rgba(52, 211, 153, 0.18);
+      border-color: var(--accent-emerald);
+      color: var(--accent-emerald);
+    }
+
+    .step-title {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 2px;
+    }
+
+    .step-route {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+
+    .step-detail-card {
+      background: rgba(7, 10, 16, 0.72);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .step-detail-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .step-detail-title {
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .step-detail-desc {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    .terminal-box {
+      background: #05070c;
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .terminal-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: rgba(19, 26, 40, 0.8);
+      border-bottom: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-muted);
+    }
+
+    .terminal-dots {
+      display: flex;
+      gap: 5px;
+    }
+
+    .terminal-dots span {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(148, 163, 184, 0.25);
+    }
+
+    .terminal-body {
+      padding: 13px 14px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      line-height: 1.6;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .model-tier-strip {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .tier-card {
+      background: rgba(13, 18, 28, 0.9);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    /* Security Matrix & Lifecycle */
+    .sec-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .card-surface {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .golden-rule {
+      background: rgba(251, 113, 133, 0.08);
+      border: 1px solid rgba(251, 113, 133, 0.28);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.84rem;
+      color: #ffe4e6;
+      margin-bottom: 16px;
+    }
+
+    .sec-table-wrap {
+      overflow-x: auto;
+    }
+
+    .sec-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    .sec-table th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .sec-table td {
+      padding: 11px 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      vertical-align: top;
+      color: var(--text-secondary);
+    }
+
+    .sec-table td:first-child {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .sec-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .layers-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .layer-pill {
+      background: rgba(7, 10, 16, 0.6);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .layer-num {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--accent-emerald);
+      margin-bottom: 4px;
+    }
+
+    .layer-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .layer-desc {
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    /* Lifecycle State Machine */
+    .lifecycle-states {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .state-node {
+      text-align: left;
+      background: rgba(7, 10, 16, 0.65);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 12px 13px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      font-family: inherit;
+      color: var(--text-secondary);
+    }
+
+    .state-node:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-elevated);
+    }
+
+    .state-node.active[data-state="warm"] { border-color: var(--accent-violet); box-shadow: var(--shadow-glow-violet); background: rgba(167, 139, 250, 0.1); }
+    .state-node.active[data-state="running"] { border-color: var(--accent-emerald); box-shadow: var(--shadow-glow-emerald); background: rgba(52, 211, 153, 0.1); }
+    .state-node.active[data-state="suspended"] { border-color: var(--accent-sky); box-shadow: var(--shadow-glow-sky); background: rgba(56, 189, 248, 0.1); }
+    .state-node.active[data-state="deleted"] { border-color: var(--accent-rose); box-shadow: 0 0 0 1px rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.08); }
+
+    .state-name {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 3px;
+    }
+
+    .state-cost {
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+    }
+
+    .transition-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+
+    /* Interactive Cost Calculator */
+    .calc-layout {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .slider-group {
+      margin-bottom: 22px;
+    }
+
+    .slider-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .slider-label {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .slider-value {
+      font-family: var(--font-mono);
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--accent-sky);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: #1e293b;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent-sky);
+      border: 3px solid #070a10;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.5);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent-sky);
+      border: 3px solid #070a10;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.5);
+      cursor: pointer;
+    }
+
+    .slider-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 18px;
+    }
+
+    .preset-btn {
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: rgba(148, 163, 184, 0.07);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .preset-btn:hover, .preset-btn.active {
+      border-color: var(--accent-sky);
+      color: var(--accent-sky);
+      background: var(--accent-sky-soft);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 13px;
+      background: rgba(7, 10, 16, 0.55);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      margin-bottom: 10px;
+    }
+
+    .toggle-text strong {
+      display: block;
+      font-size: 0.83rem;
+      color: var(--text-primary);
+    }
+
+    .toggle-text span {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 42px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .switch input { opacity: 0; width: 0; height: 0; }
+
+    .switch-slider {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+      background: #1e293b;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      transition: 0.2s;
+    }
+
+    .switch-slider::before {
+      content: "";
+      position: absolute;
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      top: 3px;
+      background: #cbd5e1;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+
+    .switch input:checked + .switch-slider {
+      background: rgba(52, 211, 153, 0.28);
+      border-color: var(--accent-emerald);
+    }
+
+    .switch input:checked + .switch-slider::before {
+      transform: translateX(18px);
+      background: var(--accent-emerald);
+    }
+
+    .savings-hero {
+      background: linear-gradient(135deg, rgba(52, 211, 153, 0.13), rgba(56, 189, 248, 0.08));
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .savings-big {
+      font-size: clamp(1.55rem, 2.5vw, 2.05rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--accent-emerald);
+      font-family: var(--font-mono);
+    }
+
+    .bar-compare {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .bar-row-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      margin-bottom: 5px;
+    }
+
+    .bar-track {
+      height: 12px;
+      background: rgba(7, 10, 16, 0.75);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .bar-fill.saas { background: linear-gradient(90deg, #f43f5e, #fb7185); }
+    .bar-fill.diy { background: linear-gradient(90deg, #10b981, #38bdf8); }
+
+    .breakdown-list {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .breakdown-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      font-size: 0.83rem;
+    }
+
+    .breakdown-row span:first-child {
+      color: var(--text-secondary);
+    }
+
+    .breakdown-row strong {
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+    }
+
+    /* Code Snippets & Roadmap Tabs */
+    .snippet-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .snippet-tab {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 9px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .snippet-tab:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .snippet-tab.active {
+      background: var(--accent-sky-soft);
+      border-color: var(--accent-sky);
+      color: #e0f2fe;
+    }
+
+    .code-panel {
+      background: #06090f;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+
+    .code-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-wrap: wrap;
+    }
+
+    .code-filename {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 7px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent-sky);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      background: rgba(56, 189, 248, 0.22);
+    }
+
+    .copy-btn.copied {
+      background: rgba(52, 211, 153, 0.18);
+      border-color: var(--accent-emerald);
+      color: var(--accent-emerald);
+    }
+
+    .code-pre {
+      padding: 18px 20px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.65;
+      color: #e2e8f0;
+      margin: 0;
+    }
+
+    .tok-comment { color: #64748b; font-style: italic; }
+    .tok-key { color: #7dd3fc; }
+    .tok-str { color: #86efac; }
+    .tok-num { color: #fcd34d; }
+    .tok-kw { color: #c4b5fd; font-weight: 600; }
+
+    /* Roadmap Interactive Checklist */
+    .roadmap-wrap {
+      padding: 20px;
+      background: var(--bg-surface);
+    }
+
+    .roadmap-progress-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .milestone-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .milestone-card {
+      background: rgba(7, 10, 16, 0.65);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px;
+    }
+
+    .milestone-card.completed {
+      border-color: rgba(52, 211, 153, 0.35);
+    }
+
+    .milestone-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 11px;
+    }
+
+    .milestone-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .check-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .check-item input[type="checkbox"] {
+      margin-top: 3px;
+      accent-color: var(--accent-emerald);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .check-item.checked span {
+      color: var(--text-muted);
+      text-decoration: line-through;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border-subtle);
+      padding: 32px 0 48px;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1080px) {
+      .arch-layout, .sec-grid, .calc-layout, .wf-grid {
+        grid-template-columns: 1fr;
+      }
+      .inspector-panel {
+        position: static;
+      }
+      .layers-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .nav-links {
+        display: none;
+      }
+    }
+
+    @media (max-width: 780px) {
+      .kpi-grid, .dual-sandbox-grid, .workflow-tabs, .milestone-grid, .model-tier-strip {
+        grid-template-columns: 1fr;
+      }
+      .node-grid.cols-3, .node-grid.cols-2 {
+        grid-template-columns: 1fr;
+      }
+      .savings-hero, .layers-grid {
+        grid-template-columns: 1fr;
+      }
+      .topbar-inner {
+        padding: 0 14px;
+      }
+      .container {
+        padding: 0 14px;
+      }
+      .btn-ghost span.hide-sm, .btn-primary span.hide-sm {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sticky Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#" class="brand">
+        <span class="brand-icon">&gt;_</span>
+        <span>Autonomous Coding Platform <span style="color: var(--text-muted); font-weight: 500;">· RFC</span></span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#architecture" class="nav-link">4-Plane Architecture</a>
+        <a href="#workflows" class="nav-link">Workflows</a>
+        <a href="#security" class="nav-link">Zero-Trust &amp; Lifecycle</a>
+        <a href="#calculator" class="nav-link">Cost Calculator</a>
+        <a href="#snippets" class="nav-link">Specs &amp; Roadmap</a>
+      </nav>
+      <div class="header-actions">
+        <a
+          class="btn-ghost"
+          data-gh-path="blob/main/docs/autonomous-agent-platform-design.md"
+          href="#snippets"
+          title="View Raw Markdown RFC"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>Markdown RFC</span>
+        </a>
+        <a
+          class="btn-primary"
+          data-gh-path=""
+          href="https://github.com/kubernetes-sigs/agent-sandbox"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open Repository"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+          <span>Source Repo</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero Section -->
+    <section class="hero" style="border-top: none;">
+      <div class="eyebrow">
+        <span class="pulse-dot"></span>
+        <span>Architecture RFC · GKE Agent Sandbox v1beta1 · Target: 15–50+ Engineers</span>
+      </div>
+      <h1>Internal Autonomous Coding Platform on GKE Agent Sandbox</h1>
+      <p class="hero-sub">
+        A self-hosted, zero-trust <strong>"DIY Devin"</strong> architecture pairing <strong>&lt;1s gVisor Agent Sandboxes</strong>
+        with your existing <strong>Ephemeral App Preview Environments</strong>—delivering asynchronous Slack &amp; GitHub PR autonomy
+        at <strong>~$50–$90/mo Spot GKE compute</strong> plus raw pay-per-use LLM tokens.
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">WarmPool Checkout</div>
+          <div class="kpi-value" style="color: var(--accent-emerald);">&lt; 1.0s</div>
+          <div class="kpi-desc">Pre-warmed gVisor pods via <code class="mono">SandboxWarmPool</code></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Idle Thread Compute</div>
+          <div class="kpi-value" style="color: var(--accent-sky);">$0 / hr</div>
+          <div class="kpi-desc"><code class="mono">operatingMode: Suspended</code> keeps /workspace PVC</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Isolation Kernel</div>
+          <div class="kpi-value" style="color: var(--accent-violet);">gVisor</div>
+          <div class="kpi-desc">User-space <code class="mono">runsc</code> + zero K8s tokens + NetworkPolicy</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Platform Run-Rate</div>
+          <div class="kpi-value" style="color: var(--accent-amber);">~$60–$100</div>
+          <div class="kpi-desc">Replaces $7.5k–$15k/mo SaaS seat tax (15–30 devs)</div>
+        </div>
+      </div>
+
+      <!-- Core Architectural Insight: Two Sandboxes, Two Jobs -->
+      <div class="dual-sandbox-grid">
+        <div class="sandbox-compare-card devbox">
+          <div class="compare-header">
+            <div class="compare-title">
+              <span style="color: var(--accent-emerald);">01</span>
+              GKE Agent Sandbox (<code class="mono">agent-sandbox</code>)
+            </div>
+            <span class="badge badge-emerald">Engineer's Devbox</span>
+          </div>
+          <p style="font-size: 0.84rem; color: var(--text-secondary);">
+            Lightweight, kernel-isolated coding workspace holding git checkout, toolchains (<code class="mono">uv</code>, <code class="mono">pnpm</code>, <code class="mono">go</code>), unit tests, and headless Chromium + Playwright.
+          </p>
+          <div class="compare-meta">
+            <div class="compare-item">
+              <span>Boot Time</span>
+              <strong>&lt; 1s (SandboxWarmPool)</strong>
+            </div>
+            <div class="compare-item">
+              <span>Isolation</span>
+              <strong>gVisor + Zero K8s Token</strong>
+            </div>
+            <div class="compare-item">
+              <span>Idle Cost</span>
+              <strong>$0 CPU/RAM (Suspended PVC)</strong>
+            </div>
+            <div class="compare-item">
+              <span>Role in Loop</span>
+              <strong>Edit, Lint, Unit Test, Playwright</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="sandbox-compare-card preview">
+          <div class="compare-header">
+            <div class="compare-title">
+              <span style="color: var(--accent-amber);">02</span>
+              Ephemeral App Sandbox (<code class="mono">preview-*</code>)
+            </div>
+            <span class="badge badge-amber">PR Staging Cluster</span>
+          </div>
+          <p style="font-size: 0.84rem; color: var(--text-secondary);">
+            Your existing full-stack microservice preview topology: seeded Postgres/Redis, internal queues, and preview Ingress (<code class="mono">https://pr-412.preview.internal</code>).
+          </p>
+          <div class="compare-meta">
+            <div class="compare-item">
+              <span>Boot Time</span>
+              <strong>1–3 min (Helm / ArgoCD)</strong>
+            </div>
+            <div class="compare-item">
+              <span>Isolation</span>
+              <strong>Namespace / vCluster</strong>
+            </div>
+            <div class="compare-item">
+              <span>Idle Cost</span>
+              <strong>Auto-scaled / TTL GC on PR close</strong>
+            </div>
+            <div class="compare-item">
+              <span>Role in Loop</span>
+              <strong>Full-Stack E2E &amp; Visual QA Target</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: Interactive 4-Plane Architecture Explorer -->
+    <section id="architecture">
+      <div class="section-head">
+        <div>
+          <div class="section-tag">01 · Interactive Architecture Explorer</div>
+          <h2 class="section-title">Four-Plane Zero-Trust Platform Topology</h2>
+          <p class="section-desc">
+            Click any component across the four planes to inspect its exact responsibilities, security boundary, credential posture, and MCP/Broker tool surface.
+          </p>
+        </div>
+        <span class="badge badge-sky">Interactive · Click Any Node</span>
+      </div>
+
+      <div class="arch-layout">
+        <div class="arch-canvas" role="region" aria-label="4-Plane Architecture Diagram">
+          <!-- Plane 1: Triggers -->
+          <div class="plane-box" data-plane="triggers">
+            <div class="plane-header">
+              <span class="plane-title">1. Collaboration &amp; Trigger Plane</span>
+              <span class="plane-ns">Human &amp; CI Entrypoints</span>
+            </div>
+            <div class="node-grid cols-3">
+              <button type="button" class="arch-node" data-node="slack" data-accent="violet">
+                <div class="node-name">Slack <code class="mono">@agent</code></div>
+                <div class="node-sub">#bugs, #incidents &amp; threaded follow-ups</div>
+              </button>
+              <button type="button" class="arch-node" data-node="github" data-accent="violet">
+                <div class="node-name">GitHub Webhooks</div>
+                <div class="node-sub">PR review comments &amp; CI failure triggers</div>
+              </button>
+              <button type="button" class="arch-node" data-node="cli" data-accent="violet">
+                <div class="node-name">Engineer CLI</div>
+                <div class="node-sub"><code class="mono">agy</code> / Claude Code (Zero Kubeconfig)</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="flow-connector">
+            <span class="flow-pill"><span class="arrow">↓</span> Signed Webhooks → Event Router</span>
+            <span class="flow-pill"><span class="arrow">↓</span> OIDC JWT + Streamable HTTP → MCP Gateway</span>
+          </div>
+
+          <!-- Plane 2: Trusted Orchestration Plane -->
+          <div class="plane-box" data-plane="control">
+            <div class="plane-header">
+              <span class="plane-title">2. Trusted Orchestration Plane</span>
+              <span class="plane-ns">GKE ns: agent-control-plane</span>
+            </div>
+            <div class="node-grid cols-2">
+              <button type="button" class="arch-node" data-node="router" data-accent="sky">
+                <div class="node-name">Event Router &amp; Thread Store</div>
+                <div class="node-sub">Maps <code class="mono">thread_ts</code> / PR # ↔ <code class="mono">SandboxClaim</code></div>
+              </button>
+              <button type="button" class="arch-node active" data-node="worker" data-accent="sky">
+                <div class="node-name">Stateless Agent Worker Loop</div>
+                <div class="node-sub">Holds Claude / Gemini API keys · Tiered routing</div>
+              </button>
+              <button type="button" class="arch-node" data-node="broker" data-accent="sky">
+                <div class="node-name">Scoped Credential &amp; Preview Broker</div>
+                <div class="node-sub">1h single-repo GH token · Helm/Argo preview trigger</div>
+              </button>
+              <button type="button" class="arch-node" data-node="mcp" data-accent="sky">
+                <div class="node-name"><code class="mono">computer-control-mcp</code> Gateway</div>
+                <div class="node-sub">K8s Exec API · Binary tar · <code class="mono">owner-hash</code> guard</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="flow-connector">
+            <span class="flow-pill"><span class="arrow">↓</span> K8s Exec Stream (No port-forward)</span>
+            <span class="flow-pill"><span class="arrow">↓</span> Helm / ArgoCD / CI Deploy (Out-of-Band)</span>
+          </div>
+
+          <!-- Plane 3: Isolated Execution Plane -->
+          <div class="plane-box" data-plane="exec">
+            <div class="plane-header">
+              <span class="plane-title">3. Isolated Execution Plane</span>
+              <span class="plane-ns">GKE ns: agent-sandboxes · Spot gVisor</span>
+            </div>
+            <div class="node-grid cols-2">
+              <button type="button" class="arch-node" data-node="warmpool" data-accent="emerald">
+                <div class="node-name"><code class="mono">SandboxWarmPool</code></div>
+                <div class="node-sub">5 pre-warmed gVisor pods · &lt;1s adoption · Golden image</div>
+              </button>
+              <button type="button" class="arch-node" data-node="sandboxpod" data-accent="emerald">
+                <div class="node-name">Claimed Agent Sandbox Pod</div>
+                <div class="node-sub"><code class="mono">runtimeClassName: gvisor</code> · /workspace PVC Suspend/Resume</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="flow-connector">
+            <span class="flow-pill"><span class="arrow">↓</span> Allowlisted HTTPS :443 Only (Playwright &amp; API E2E — RFC1918 Blocked)</span>
+          </div>
+
+          <!-- Plane 4: Ephemeral Preview Plane -->
+          <div class="plane-box" data-plane="preview">
+            <div class="plane-header">
+              <span class="plane-title">4. Full-Stack Verification Plane</span>
+              <span class="plane-ns">GKE ns: preview-* · Ingress Allowlist</span>
+            </div>
+            <div class="node-grid cols-1">
+              <button type="button" class="arch-node" data-node="appenv" data-accent="amber">
+                <div class="node-name">Ephemeral App Sandbox (<code class="mono">https://pr-412.preview.internal</code>)</div>
+                <div class="node-sub">Full microservice dependencies, seeded Postgres/Redis, message queues &amp; preview Envoy gateway</div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Component Inspector -->
+        <aside class="inspector-panel" id="inspectorPanel" aria-live="polite">
+          <!-- Populated dynamically via JS -->
+        </aside>
+      </div>
+    </section>
+
+    <!-- Section 2: Interactive Workflow Step-Through & Tabs -->
+    <section id="workflows">
+      <div class="section-head">
+        <div>
+          <div class="section-tag">02 · End-to-End Autonomous Flows</div>
+          <h2 class="section-title">Interactive Workflow Step-Through</h2>
+          <p class="section-desc">
+            Step through the four core engineering workflows to see exact orchestrator tool calls, sandbox transitions, and Slack/GitHub feedback loops.
+          </p>
+        </div>
+        <span class="badge badge-emerald">4 Production Flows · Auto-Play Supported</span>
+      </div>
+
+      <div class="workflow-tabs" role="tablist" aria-label="Autonomous Workflows">
+        <button type="button" class="wf-tab active" data-wf="flowA" role="tab" aria-selected="true">
+          <div class="wf-tab-code">Flow A · Flagship</div>
+          <div class="wf-tab-title">Slack @agent → Preview → PR</div>
+          <div class="wf-tab-sub">Fix, E2E screenshot, $0 suspend &amp; 3h resume</div>
+        </button>
+        <button type="button" class="wf-tab" data-wf="flowB" role="tab" aria-selected="false">
+          <div class="wf-tab-code">Flow B · Code Review</div>
+          <div class="wf-tab-title">GitHub PR Review Finisher</div>
+          <div class="wf-tab-sub">Resume warm PVC from PR comment webhook</div>
+        </button>
+        <button type="button" class="wf-tab" data-wf="flowC" role="tab" aria-selected="false">
+          <div class="wf-tab-code">Flow C · On-Call</div>
+          <div class="wf-tab-title">#incidents 60s Read-Only Triage</div>
+          <div class="wf-tab-sub">Suspect commit &amp; root cause before laptop opens</div>
+        </button>
+        <button type="button" class="wf-tab" data-wf="flowD" role="tab" aria-selected="false">
+          <div class="wf-tab-code">Flow D · Fleet Scale</div>
+          <div class="wf-tab-title">Parallel 15-Repo Migration</div>
+          <div class="wf-tab-sub">15 isolated gVisor pods opening consistent PRs</div>
+        </button>
+      </div>
+
+      <div class="wf-stage">
+        <div class="wf-controls">
+          <div>
+            <div id="wfHeaderTitle" style="font-weight: 700; font-size: 1rem;"></div>
+            <div id="wfHeaderDesc" style="font-size: 0.82rem; color: var(--text-secondary);"></div>
+          </div>
+          <div class="wf-btn-group">
+            <button type="button" class="btn-ghost" id="wfPrevBtn">← Prev</button>
+            <button type="button" class="btn-primary" id="wfPlayBtn">▶ Auto-Play</button>
+            <button type="button" class="btn-ghost" id="wfNextBtn">Next →</button>
+            <button type="button" class="btn-ghost" id="wfResetBtn">Reset</button>
+          </div>
+        </div>
+
+        <div class="wf-grid">
+          <div class="timeline-rail" id="wfTimeline"></div>
+          <div class="step-detail-card" id="wfDetailCard"></div>
+        </div>
+
+        <!-- Chief + Worker Model Routing Reference -->
+        <div class="model-tier-strip">
+          <div class="tier-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <strong style="font-size:0.86rem;">Planner &amp; Final Reviewer Turn</strong>
+              <span class="badge badge-violet">Frontier Tier</span>
+            </div>
+            <p style="font-size:0.8rem; color:var(--text-secondary);">
+              Claude Sonnet/Opus or Gemini Pro reads issue + stacktrace, formulates architecture plan, and audits final <code class="mono">git diff</code> before opening the Draft PR.
+            </p>
+          </div>
+          <div class="tier-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <strong style="font-size:0.86rem;">Iterative Edit / Test / Lint Loop</strong>
+              <span class="badge badge-emerald">5–10× Lower Cost</span>
+            </div>
+            <p style="font-size:0.8rem; color:var(--text-secondary);">
+              Fast/cheap tier (Gemini Flash / Haiku) drives repetitive edit → <code class="mono">pytest</code> → lint → Playwright retry loops inside the sandbox pod.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Zero-Trust Security Matrix & Stateful Lifecycle State Machine -->
+    <section id="security">
+      <div class="section-head">
+        <div>
+          <div class="section-tag">03 · Security Boundaries &amp; State Machine</div>
+          <h2 class="section-title">Zero-Trust Matrix &amp; Stateful PVC Lifecycle</h2>
+          <p class="section-desc">
+            Assume arbitrary code execution inside the sandbox pod. Keep all high-value credentials in the trusted Orchestrator while suspending idle pods to $0 compute.
+          </p>
+        </div>
+        <span class="badge badge-rose">Zero Lateral Movement</span>
+      </div>
+
+      <div class="sec-grid">
+        <!-- Zero-Trust Security Matrix -->
+        <div class="card-surface">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px; flex-wrap:wrap;">
+            <h3 style="font-size:1.02rem; font-weight:700;">What Lives Inside vs. Outside the Sandbox Pod</h3>
+            <span class="badge badge-sky">Strict Trust Boundary</span>
+          </div>
+
+          <div class="golden-rule">
+            <strong>Golden Rule:</strong> Assume prompt injection or malicious npm/PyPI test dependencies <em>can</em> run arbitrary shell commands inside the Agent Sandbox pod. A compromised pod holds <strong>zero cluster tokens, zero LLM keys, and zero internal VPC access</strong>.
+          </div>
+
+          <div class="sec-table-wrap">
+            <table class="sec-table">
+              <thead>
+                <tr>
+                  <th>Credential / Capability</th>
+                  <th>In Sandbox Pod?</th>
+                  <th>Storage &amp; Enforcement</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Claude / Gemini API Keys</td>
+                  <td><span class="badge badge-rose">NEVER</span></td>
+                  <td>Held strictly inside <code class="mono">Agent Orchestrator</code> deployment.</td>
+                </tr>
+                <tr>
+                  <td>Slack Bot Token</td>
+                  <td><span class="badge badge-rose">NEVER</span></td>
+                  <td>Held strictly inside <code class="mono">Agent Orchestrator</code> deployment.</td>
+                </tr>
+                <tr>
+                  <td>Kubernetes ServiceAccount Token</td>
+                  <td><span class="badge badge-rose">NEVER</span></td>
+                  <td><code class="mono">automountServiceAccountToken: false</code> enforced by <code class="mono">SandboxTemplate</code>.</td>
+                </tr>
+                <tr>
+                  <td>Cluster / Preview Deploy Creds</td>
+                  <td><span class="badge badge-rose">NEVER</span></td>
+                  <td>Orchestrator exposes <code class="mono">preview_deploy</code> tool; pod never touches Helm/Argo/K8s APIs.</td>
+                </tr>
+                <tr>
+                  <td>GitHub App Private Key</td>
+                  <td><span class="badge badge-rose">NEVER</span></td>
+                  <td>Secret Manager in Orchestrator; mints <strong>1h single-repo</strong> token (<code class="mono">main</code> protected by Rulesets).</td>
+                </tr>
+                <tr>
+                  <td>Internal Package Registries</td>
+                  <td><span class="badge badge-amber">1h READ-ONLY</span></td>
+                  <td>Optional short-lived Artifact Registry / npm read-only token for private libs.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Stateful Lifecycle State Machine Visualizer -->
+        <div class="card-surface">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px; flex-wrap:wrap;">
+            <h3 style="font-size:1.02rem; font-weight:700;">Workspace Lifecycle State Machine</h3>
+            <span class="badge badge-emerald">v1beta1 Suspend/Resume</span>
+          </div>
+          <p style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:14px;">
+            Click a state or fire a lifecycle event to inspect live pod telemetry and the exact Kubernetes <code class="mono">Sandbox</code> spec transition.
+          </p>
+
+          <div class="lifecycle-states" id="lifecycleStates">
+            <button type="button" class="state-node" data-state="warm">
+              <div class="state-name">1. WarmSpare</div>
+              <div class="state-cost">Pool replica · Empty /workspace</div>
+            </button>
+            <button type="button" class="state-node active" data-state="running">
+              <div class="state-name">2. ClaimedRunning</div>
+              <div class="state-cost">Active gVisor pod · &lt;1s claim</div>
+            </button>
+            <button type="button" class="state-node" data-state="suspended">
+              <div class="state-name">3. Suspended ($0 CPU)</div>
+              <div class="state-cost">Pod terminated · PVC retained</div>
+            </button>
+            <button type="button" class="state-node" data-state="deleted">
+              <div class="state-name">4. Deleted (GC)</div>
+              <div class="state-cost">OwnerRef removes Pod + PVC</div>
+            </button>
+          </div>
+
+          <div class="transition-btns" id="lifecycleTriggers">
+            <!-- Populated dynamically -->
+          </div>
+
+          <div class="telemetry-grid" id="lifecycleTelemetry">
+            <!-- Populated dynamically -->
+          </div>
+
+          <div class="terminal-box">
+            <div class="terminal-bar">
+              <div class="terminal-dots"><span></span><span></span><span></span></div>
+              <span id="lifecyclePatchLabel">K8s Controller Action</span>
+            </div>
+            <div class="terminal-body" id="lifecyclePatchBody"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5 Layers of Multi-Tenancy Privacy -->
+      <div class="card-surface" style="margin-top: 20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:10px; flex-wrap:wrap;">
+          <h3 style="font-size:0.98rem; font-weight:700;">Five Layers of Team Multi-Tenancy Isolation (15–50+ Engineers)</h3>
+          <span class="badge badge-violet">Shared WarmPool · Zero Kubeconfig</span>
+        </div>
+        <p style="font-size:0.82rem; color:var(--text-secondary);">
+          From <code class="mono">docs/team-multi-tenancy.md</code>: strict per-engineer isolation on top of a single shared 5–8 pod <code class="mono">SandboxWarmPool</code> without distributing cluster credentials to laptops.
+        </p>
+        <div class="layers-grid">
+          <div class="layer-pill">
+            <div class="layer-num">LAYER 01</div>
+            <div class="layer-title">Zero Direct K8s RBAC</div>
+            <div class="layer-desc">No <code class="mono">pods/exec</code> or <code class="mono">sandboxclaims</code> for engineers; only the in-cluster Gateway SA accesses GKE.</div>
+          </div>
+          <div class="layer-pill">
+            <div class="layer-num">LAYER 02</div>
+            <div class="layer-title">Cloud IAP / OIDC JWT</div>
+            <div class="layer-desc">Streamable HTTP MCP validates signed Google JWKS (<code class="mono">sub</code> + <code class="mono">email</code>) on every request.</div>
+          </div>
+          <div class="layer-pill">
+            <div class="layer-num">LAYER 03</div>
+            <div class="layer-title"><code class="mono">owner-hash</code> Guard</div>
+            <div class="layer-desc">Claims stamped with <code class="mono">sha256(sub)[:32]</code>; cross-tenant lookups return constant 404 anti-enumeration.</div>
+          </div>
+          <div class="layer-pill">
+            <div class="layer-num">LAYER 04</div>
+            <div class="layer-title">Dataplane V2 NetPol</div>
+            <div class="layer-desc">Ingress denied from peer pods; egress blocks RFC1918 &amp; <code class="mono">169.254.169.254</code> metadata server.</div>
+          </div>
+          <div class="layer-pill">
+            <div class="layer-num">LAYER 05</div>
+            <div class="layer-title">gVisor + No Reuse</div>
+            <div class="layer-desc">User-space <code class="mono">runsc</code> kernel; claimed pods are permanently deleted on TTL/close, never recycled to pool.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Live Interactive Team Cost Calculator -->
+    <section id="calculator">
+      <div class="section-head">
+        <div>
+          <div class="section-tag">04 · Economics &amp; ROI Simulator</div>
+          <h2 class="section-title">Live Team Cost Calculator</h2>
+          <p class="section-desc">
+            Compare Commercial SaaS Agent Seat pricing ($500/seat/mo) against Self-Hosted GKE Spot gVisor Pool + Suspended PVCs + raw pay-per-use LLM tokens.
+          </p>
+        </div>
+        <span class="badge badge-emerald">Zero Seat Tax · Real-Time Estimate</span>
+      </div>
+
+      <div class="calc-layout">
+        <!-- Controls -->
+        <div class="card-surface">
+          <div style="font-size:0.8rem; font-family:var(--font-mono); color:var(--text-muted); text-transform:uppercase; margin-bottom:10px;">Quick Presets</div>
+          <div class="preset-row">
+            <button type="button" class="preset-btn" data-team="15" data-tasks="20">Startup (15 devs)</button>
+            <button type="button" class="preset-btn active" data-team="20" data-tasks="30">Default (20 devs)</button>
+            <button type="button" class="preset-btn" data-team="50" data-tasks="75">Scale-Up (50 devs)</button>
+            <button type="button" class="preset-btn" data-team="100" data-tasks="140">Enterprise (100 devs)</button>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="teamSizeSlider" class="slider-label">Team Size (Engineers)</label>
+              <span class="slider-value" id="teamSizeVal">20 engineers</span>
+            </div>
+            <input type="range" id="teamSizeSlider" min="5" max="100" step="1" value="20" />
+            <div class="slider-ticks">
+              <span>5</span>
+              <span>25</span>
+              <span>50</span>
+              <span>75</span>
+              <span>100</span>
+            </div>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="tasksPerDaySlider" class="slider-label">Autonomous Tasks / Working Day</label>
+              <span class="slider-value" id="tasksPerDayVal">30 tasks/day</span>
+            </div>
+            <input type="range" id="tasksPerDaySlider" min="5" max="150" step="1" value="30" />
+            <div class="slider-ticks">
+              <span>5/day</span>
+              <span>40/day</span>
+              <span>80/day</span>
+              <span>115/day</span>
+              <span>150/day</span>
+            </div>
+          </div>
+
+          <div class="toggle-row">
+            <div class="toggle-text">
+              <strong>Tiered Planner + Fast Worker Routing</strong>
+              <span>Frontier model for plan/diff audit (~$0.45/task vs $1.85/task all-frontier)</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="tieredRoutingToggle" checked />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row" style="margin-bottom:0;">
+            <div class="toggle-text">
+              <strong>GKE Spot Nodes + Off-Hours Scale-to-Zero</strong>
+              <span>Spot <code class="mono">e2-standard-8</code> gVisor pool (~70% off on-demand)</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="spotNodesToggle" checked />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Output Visualization -->
+        <div class="card-surface">
+          <div class="savings-hero">
+            <div>
+              <div class="meta-box-label">Estimated Monthly Savings</div>
+              <div class="savings-big" id="monthlySavingsOut">$9,620</div>
+              <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:2px;">
+                <span id="savingsPctOut" style="color:var(--accent-emerald); font-weight:700;">96.2%</span> reduction vs SaaS seats
+              </div>
+            </div>
+            <div>
+              <div class="meta-box-label">Estimated Annual Savings</div>
+              <div class="savings-big" id="annualSavingsOut">$115,440</div>
+              <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:2px;">
+                Effective cost: <strong class="mono" id="costPerTaskOut" style="color:var(--text-primary);">$0.58</strong> / task
+              </div>
+            </div>
+          </div>
+
+          <div class="bar-compare">
+            <div>
+              <div class="bar-row-top">
+                <span style="font-weight:600; color:var(--text-primary);">Commercial SaaS Agent Seats ($500/seat/mo)</span>
+                <strong class="mono" id="saasTotalOut" style="color:var(--accent-rose);">$10,000 / mo</strong>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill saas" id="saasBar" style="width: 100%;"></div>
+              </div>
+            </div>
+            <div>
+              <div class="bar-row-top">
+                <span style="font-weight:600; color:var(--text-primary);">Self-Hosted GKE Platform + LLM API Tokens</span>
+                <strong class="mono" id="diyTotalOut" style="color:var(--accent-emerald);">$380 / mo</strong>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill diy" id="diyBar" style="width: 4%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="breakdown-list">
+            <div class="breakdown-row">
+              <span>GKE <code class="mono">gVisor</code> Node Pool (<span id="poolSizingNote">5 warm pods, 1–3 Spot nodes</span>)</span>
+              <strong id="gkeCostOut">$72 / mo</strong>
+            </div>
+            <div class="breakdown-row">
+              <span>Suspended <code class="mono">standard-rwo</code> PVCs (<span id="pvcNote">~20 × 10 GB, 48h GC</span>)</span>
+              <strong id="pvcCostOut">$11 / mo</strong>
+            </div>
+            <div class="breakdown-row">
+              <span>Orchestrator + Redis/Postgres State (existing GKE cluster)</span>
+              <strong style="color:var(--accent-emerald);">$0 / mo</strong>
+            </div>
+            <div class="breakdown-row">
+              <span>LLM API Tokens (<span id="tokenNote">660 tasks/mo × $0.45 tiered</span>)</span>
+              <strong id="tokenCostOut">$297 / mo</strong>
+            </div>
+            <div class="breakdown-row" style="border-top: 1px solid var(--border-subtle); padding-top: 9px; margin-top: 2px;">
+              <span style="color:var(--text-primary); font-weight:700;">Total Platform Infra Overhead (Excl. LLM Tokens)</span>
+              <strong id="infraOnlyOut" style="color:var(--accent-sky);">$83 / mo</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Copyable Production Snippets & 4-Milestone Roadmap -->
+    <section id="snippets">
+      <div class="section-head">
+        <div>
+          <div class="section-tag">05 · Production Manifests &amp; Rollout Plan</div>
+          <h2 class="section-title">Copyable Production Snippets &amp; Roadmap</h2>
+          <p class="section-desc">
+            Ready-to-apply Kubernetes manifests, Golden Devbox image definition, and the interactive 4-milestone rollout checklist.
+          </p>
+        </div>
+        <span class="badge badge-sky">One-Click Copy · Production Ready</span>
+      </div>
+
+      <div class="snippet-tabs" role="tablist" aria-label="Production Snippets">
+        <button type="button" class="snippet-tab active" data-snippet="netpol" role="tab" aria-selected="true">1. Preview-Allowlist NetworkPolicy</button>
+        <button type="button" class="snippet-tab" data-snippet="gvisor" role="tab" aria-selected="false">2. GKE gvisor-patch.yaml</button>
+        <button type="button" class="snippet-tab" data-snippet="dockerfile" role="tab" aria-selected="false">3. Golden Playwright Devbox Dockerfile</button>
+        <button type="button" class="snippet-tab" data-snippet="roadmap" role="tab" aria-selected="false">4. 4-Milestone Rollout Checklist</button>
+      </div>
+
+      <div class="code-panel" id="codePanel">
+        <div class="code-panel-header" id="codePanelHeader">
+          <div class="code-filename">
+            <span class="badge badge-emerald" id="snippetLangBadge">YAML</span>
+            <span id="snippetFileName">manifests/overlays/gke/preview-networkpolicy.yaml</span>
+          </div>
+          <button type="button" class="copy-btn" id="copySnippetBtn">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="copyBtnText">Copy Snippet</span>
+          </button>
+        </div>
+        <div id="snippetBodyContainer"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong style="color:var(--text-primary);">Internal Autonomous Coding Platform RFC</strong> · Built on <code class="mono">kubernetes-sigs/agent-sandbox</code> (<code class="mono">v1beta1</code>) &amp; <code class="mono">computer-control-mcp</code>
+      </div>
+      <div style="display:flex; gap:16px; flex-wrap:wrap;">
+        <a data-gh-path="" href="https://github.com/kubernetes-sigs/agent-sandbox" target="_blank" rel="noopener noreferrer" style="color:var(--accent-sky);">Source Repository ↗</a>
+        <a data-gh-path="blob/main/docs/autonomous-agent-platform-design.md" href="#snippets" style="color:var(--text-secondary);">Platform RFC ↗</a>
+        <a data-gh-path="blob/main/docs/team-multi-tenancy.md" href="#security" style="color:var(--text-secondary);">Multi-Tenancy Spec ↗</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      if (window.location.hostname.endsWith('.github.io')) {
+        const ghOwner = window.location.hostname.replace(/\.github\.io$/, '');
+        const ghRepo = window.location.pathname.split('/').filter(Boolean)[0];
+        if (ghOwner && ghRepo) {
+          document.querySelectorAll('[data-gh-path]').forEach((el) => {
+            const suffix = el.getAttribute('data-gh-path');
+            el.setAttribute('href', `https://github.com/${ghOwner}/${ghRepo}${suffix ? '/' + suffix : ''}`);
+            el.setAttribute('target', '_blank');
+            el.setAttribute('rel', 'noopener noreferrer');
+          });
+        }
+      }
+
+      /* =========================================================
+       * 1. INTERACTIVE 4-PLANE ARCHITECTURE EXPLORER DATA & LOGIC
+       * ========================================================= */
+      const ARCH_NODES = {
+        slack: {
+          plane: '1. Collaboration & Trigger Plane',
+          accent: 'violet',
+          title: 'Slack (@agent in #bugs / #incidents)',
+          namespace: 'External SaaS → Signed Webhook',
+          trust: 'Untrusted User Input',
+          trustClass: 'badge-violet',
+          connections: ['router'],
+          responsibilities: [
+            'Engineers or PMs tag @agent in #bugs, #feature-requests, or #incidents with bug context or Sentry alert links.',
+            'Captures thread_ts + channel_id + requester user ID so follow-up messages hours later resume the exact same sandbox PVC.',
+            'Receives Draft PR links, ephemeral preview URLs, and Playwright verification screenshots inline in the thread.'
+          ],
+          boundary: 'Slack signing secret is verified exclusively at the Event Router edge. Private channel threads restrict logs and updates strictly to that channel.',
+          boundaryDanger: false,
+          tools: ['app_mention event', 'thread message event', 'post_thread_update']
+        },
+        github: {
+          plane: '1. Collaboration & Trigger Plane',
+          accent: 'violet',
+          title: 'GitHub Webhooks (@agent PR Review / CI Fail)',
+          namespace: 'GitHub App Webhook → Event Router',
+          trust: 'Signed Webhook Payload',
+          trustClass: 'badge-violet',
+          connections: ['router'],
+          responsibilities: [
+            'Fires when reviewers leave @agent instructions on PR review threads or when CI checks fail on an agent branch.',
+            'Triggers SandboxClaim deletion & PVC garbage collection immediately when a PR is merged or closed.',
+            'Enforces repository branch protection Rulesets so agent tokens can never push directly to main.'
+          ],
+          boundary: 'HMAC-SHA256 webhook signature validated before dispatch. GitHub App installation scopes repo access to an explicit allowlist.',
+          boundaryDanger: false,
+          tools: ['issue_comment webhook', 'pull_request_review', 'pull_request.closed GC']
+        },
+        cli: {
+          plane: '1. Collaboration & Trigger Plane',
+          accent: 'violet',
+          title: 'Engineer CLI (agy / Claude Code)',
+          namespace: 'Engineer Workstation (Zero Kubeconfig)',
+          trust: 'OIDC Bearer JWT Auth',
+          trustClass: 'badge-violet',
+          connections: ['mcp'],
+          responsibilities: [
+            'Connects directly to the in-cluster computer-control-mcp Gateway over Streamable HTTP.',
+            'Zero kubectl, zero gcloud cluster credentials, and zero local Docker required to onboard new engineers.',
+            'Authenticates with short-lived Google OIDC identity tokens via Cloud IAP / Envoy JWT verification.'
+          ],
+          boundary: 'Workstations never hold GKE RBAC permissions for pods/exec or sandboxclaims; all access is mediated and tenant-scoped by the MCP Gateway.',
+          boundaryDanger: false,
+          tools: ['agy mcp add', 'Streamable HTTP /mcp', 'OIDC Bearer JWT']
+        },
+        router: {
+          plane: '2. Trusted Orchestration Plane',
+          accent: 'sky',
+          title: 'Event Router & Thread Store',
+          namespace: 'GKE ns: agent-control-plane',
+          trust: 'Trusted Control Plane',
+          trustClass: 'badge-sky',
+          connections: ['slack', 'github', 'worker'],
+          responsibilities: [
+            'Maintains deterministic 1-to-1 mapping of (source_type, channel_or_repo, thread_id) ↔ SandboxClaim name.',
+            'Wakes Suspended sandboxes (~2s) when a Slack reply or PR review comment arrives hours later.',
+            'Runs the idle reaper: patches operatingMode="Suspended" after 10m idle and deletes claims on PR close or >48h TTL.'
+          ],
+          boundary: 'Runs inside existing GKE control-plane namespace with lightweight Postgres/Redis state (~$0 incremental cost). Never exposed directly to sandbox pods.',
+          boundaryDanger: false,
+          tools: ['thread_store.lookup()', 'sandbox_suspend', 'sandbox_resume', 'ttl_reaper']
+        },
+        worker: {
+          plane: '2. Trusted Orchestration Plane',
+          accent: 'sky',
+          title: 'Stateless Agent Worker Loop',
+          namespace: 'GKE ns: agent-control-plane',
+          trust: 'Trusted Control Plane (Holds LLM Keys)',
+          trustClass: 'badge-sky',
+          connections: ['router', 'mcp', 'broker'],
+          responsibilities: [
+            'Executes the autonomous LLM reasoning loop using Chief/Worker tiered model routing (Frontier Planner/Reviewer + Fast/Cheap Execution Worker).',
+            'Routes untrusted code/shell operations to computer-control-mcp and privileged SCM/deploy calls to the Scoped Broker.',
+            'Stateless pod design allows horizontal autoscaling during fleet migrations (e.g. 15 parallel repos).'
+          ],
+          boundary: 'Strictly holds Claude / Gemini API keys and Slack Bot Token outside the sandbox pod. Even total compromise of the sandbox container cannot read LLM keys.',
+          boundaryDanger: false,
+          tools: ['planner_turn (Frontier)', 'worker_loop (Fast Tier)', 'post_thread_update']
+        },
+        broker: {
+          plane: '2. Trusted Orchestration Plane',
+          accent: 'sky',
+          title: 'Scoped Credential & Preview Broker',
+          namespace: 'GKE ns: agent-control-plane',
+          trust: 'Privileged Out-of-Band Broker',
+          trustClass: 'badge-sky',
+          connections: ['worker', 'appenv'],
+          responsibilities: [
+            'Mints 1-hour, single-repo GitHub App installation tokens (contents:write on feature branches only; main protected by Rulesets).',
+            'Exposes high-level preview_deploy(repo, branch, sha) and preview_logs() tools wrapping Helm / ArgoCD / CI pipelines.',
+            'Provides read-only observability queries (Sentry stacktrace, Loki/Cloud Logging, recent deploys) for #incidents triage.'
+          ],
+          boundary: 'Holds GitHub App Private Key (via Secret Manager) and cluster deploy credentials so sandbox pods NEVER touch Helm, ArgoCD, or K8s APIs.',
+          boundaryDanger: false,
+          tools: ['repo_checkout_branch', 'github_upsert_pr', 'preview_deploy', 'preview_logs']
+        },
+        mcp: {
+          plane: '2. Trusted Orchestration Plane',
+          accent: 'sky',
+          title: 'computer-control-mcp Gateway',
+          namespace: 'GKE ns: agent-control-plane',
+          trust: 'Tenant-Guarded Exec Gateway',
+          trustClass: 'badge-sky',
+          connections: ['cli', 'worker', 'sandboxpod'],
+          responsibilities: [
+            'Streams shell commands and binary-safe tar file transfers directly over Kubernetes pods/exec API (zero port-forwarding).',
+            'Enforces cryptographic OIDC JWT identity + sandbox.mcp/owner-hash label filtering with constant 404 anti-enumeration.',
+            'Enforces per-user concurrent claim quotas (max_claims_per_user = 3) and manages SandboxClaim lifecycle.'
+          ],
+          boundary: 'Only the Gateway ServiceAccount holds minimal Workload Identity RBAC in the sandbox namespace. Cross-tenant access is impossible.',
+          boundaryDanger: false,
+          tools: ['sandbox_create', 'sandbox_exec', 'sandbox_read_file', 'sandbox_write_file', 'sandbox_list_files', 'sandbox_delete']
+        },
+        warmpool: {
+          plane: '3. Isolated Execution Plane',
+          accent: 'emerald',
+          title: 'SandboxWarmPool (5 Warm gVisor Pods)',
+          namespace: 'GKE ns: agent-sandboxes (Spot Pool)',
+          trust: 'Pre-Warmed Clean Spares',
+          trustClass: 'badge-emerald',
+          connections: ['sandboxpod'],
+          responsibilities: [
+            'Maintains 5 pre-warmed gVisor pods running the Golden Devbox image (Ubuntu 24.04, Python 3.12, Node, uv, pnpm, Playwright).',
+            'Delivers <1s checkout adoption when a SandboxClaim is created and immediately replenishes a fresh spare.',
+            'Scales to 0 off-hours via CronJob/HPA; GKE Image Streaming cuts cold-start bursts from ~25s to 2–3s.'
+          ],
+          boundary: 'Warm pods are NEVER recycled back into the pool after claim deletion—used pods are permanently terminated to prevent cross-session residue.',
+          boundaryDanger: false,
+          tools: ['SandboxWarmPool (v1beta1)', 'GKE Image Streaming', 'Spot e2-standard-8']
+        },
+        sandboxpod: {
+          plane: '3. Isolated Execution Plane',
+          accent: 'emerald',
+          title: 'Claimed Agent Sandbox Pod (/workspace PVC)',
+          namespace: 'GKE ns: agent-sandboxes',
+          trust: 'UNTRUSTED EXECUTION ZONE',
+          trustClass: 'badge-rose',
+          connections: ['mcp', 'warmpool', 'appenv'],
+          responsibilities: [
+            'Executes git operations, linters, compilers, pytest/vitest suites, and headless Playwright E2E scripts.',
+            'Mounts a 10Gi /workspace PVC that survives operatingMode="Suspended" ($0 CPU/RAM) for ~2s thread resume.',
+            'Captures visual QA PNG screenshots retrieved by the Orchestrator via base64 sandbox_read_file.'
+          ],
+          boundary: 'HARDENED UNTRUSTED POD: runtimeClassName: gvisor (runsc), uid/gid 1000, drop ALL caps, automountServiceAccountToken: false, RFC1918 & GCP Metadata IP blocked.',
+          boundaryDanger: true,
+          tools: ['sandbox_exec', 'sandbox_read_file', 'sandbox_write_file', 'sandbox_list_files', 'Playwright CLI']
+        },
+        appenv: {
+          plane: '4. Full-Stack Verification Plane',
+          accent: 'amber',
+          title: 'Ephemeral App Sandbox (preview.internal)',
+          namespace: 'GKE ns: preview-*',
+          trust: 'Isolated Staging Preview',
+          trustClass: 'badge-amber',
+          connections: ['broker', 'sandboxpod'],
+          responsibilities: [
+            'Runs the full microservice topology, seeded Postgres/Redis instances, and message brokers for a feature branch.',
+            'Exposed internally at https://pr-<num>.preview.internal behind preview-envoy-gateway.',
+            'Receives out-of-band deployments triggered by the Broker and serves Playwright/API E2E checks from the Agent Sandbox.'
+          ],
+          boundary: 'Reachable from Agent Sandbox pods ONLY via allowlisted TCP :443 to preview-envoy-gateway. Direct access to preview DBs, control plane, or prod VPC remains blocked.',
+          boundaryDanger: false,
+          tools: ['preview_deploy', 'preview_logs', 'HTTPS :443 E2E Target']
+        }
+      };
+
+      const archNodeButtons = document.querySelectorAll('.arch-node');
+      const inspectorPanel = document.getElementById('inspectorPanel');
+
+      function renderInspector(nodeKey) {
+        const data = ARCH_NODES[nodeKey];
+        if (!data) return;
+
+        archNodeButtons.forEach((btn) => {
+          const key = btn.getAttribute('data-node');
+          btn.classList.toggle('active', key === nodeKey);
+          btn.classList.toggle('connected', key !== nodeKey && data.connections.includes(key));
+        });
+
+        const respHtml = data.responsibilities.map((item) => '<li>' + item + '</li>').join('');
+        const toolsHtml = data.tools.map((t) => '<span class="tool-chip">' + t + '</span>').join('');
+
+        inspectorPanel.innerHTML =
+          '<div class="inspector-top">' +
+            '<div>' +
+              '<span class="badge badge-' + data.accent + '">' + data.plane + '</span>' +
+              '<h3 class="inspector-title">' + data.title + '</h3>' +
+            '</div>' +
+          '</div>' +
+          '<div class="inspector-meta-row">' +
+            '<div class="meta-box">' +
+              '<div class="meta-box-label">Location / Runtime</div>' +
+              '<div class="meta-box-val mono" style="font-size:0.75rem;">' + data.namespace + '</div>' +
+            '</div>' +
+            '<div class="meta-box">' +
+              '<div class="meta-box-label">Trust Posture</div>' +
+              '<div class="meta-box-val"><span class="badge ' + data.trustClass + '">' + data.trust + '</span></div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="inspector-section">' +
+            '<div class="inspector-h4">Exact Responsibilities</div>' +
+            '<ul class="resp-list">' + respHtml + '</ul>' +
+          '</div>' +
+          '<div class="inspector-section">' +
+            '<div class="inspector-h4">Security Boundary</div>' +
+            '<div class="boundary-callout' + (data.boundaryDanger ? ' danger' : '') + '">' + data.boundary + '</div>' +
+          '</div>' +
+          '<div class="inspector-section">' +
+            '<div class="inspector-h4">Associated MCP / Broker Interface</div>' +
+            '<div class="tool-chips">' + toolsHtml + '</div>' +
+          '</div>';
+      }
+
+      archNodeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          renderInspector(btn.getAttribute('data-node'));
+        });
+      });
+      renderInspector('worker');
+
+      /* =========================================================
+       * 2. INTERACTIVE WORKFLOW STEP-THROUGH & TABS
+       * ========================================================= */
+      const WORKFLOWS = {
+        flowA: {
+          title: 'Flow A: Slack @agent → Fix → Ephemeral Preview → Playwright QA → Draft PR → $0 Suspend → 3h Resume',
+          desc: 'Complete asynchronous engineering loop combining <1s gVisor devbox execution, full-stack preview verification, and $0 idle suspension.',
+          steps: [
+            {
+              title: 'Slack @agent Mention',
+              route: 'Engineer (Slack #bugs) → Event Router',
+              badge: 'Trigger · Thread Bound',
+              badgeClass: 'badge-violet',
+              desc: 'An engineer or PM tags @agent in #bugs referencing a Sentry 500 error. Event Router binds slack_thread_ts to a new SandboxClaim.',
+              label: 'Slack Event · #bugs',
+              code: '@agent in payments-api, fix null-coupon 500 (#Sentry-882),\ndeploy preview & verify checkout flow'
+            },
+            {
+              title: 'Sub-Second WarmPool Claim + 1h Token',
+              route: 'Orchestrator → SandboxWarmPool & GitHub App',
+              badge: '< 1.0s Checkout',
+              badgeClass: 'badge-emerald',
+              desc: 'Orchestrator adopts a pre-warmed gVisor pod in <1s, mints a scoped 1h single-repo GitHub token, clones payments-api, and checks out fix/null-coupon-882.',
+              label: 'Broker & MCP Calls',
+              code: 'sandbox_create(claim="slack-17329-882", pool="devbox-gvisor")\n# Adopted warm pod in 640ms\nrepo_checkout_branch(repo="payments-api", branch="fix/null-coupon-882",\n                     token_ttl="3600s", scope="contents:write")'
+            },
+            {
+              title: 'Autonomous Edit & Unit Test Loop',
+              route: 'Fast Worker Tier → computer-control-mcp → gVisor Pod',
+              badge: 'Tiered Fast Model',
+              badgeClass: 'badge-sky',
+              desc: 'Planner diagnoses missing null guard in CouponValidator. Fast Worker executes iterative read/write/pytest turns inside the isolated gVisor pod until unit tests pass.',
+              label: 'MCP Exec Stream (gVisor)',
+              code: 'sandbox_write_file("src/coupons/validator.py", ...)\nsandbox_exec("uv run pytest tests/test_coupons.py -q")\n# => 24 passed in 1.82s (0 failed)'
+            },
+            {
+              title: 'Deploy Ephemeral App Preview',
+              route: 'Orchestrator Broker → Ephemeral App Sandbox',
+              badge: 'Out-of-Band Deploy',
+              badgeClass: 'badge-amber',
+              desc: 'Orchestrator pushes the feature branch and invokes the trusted preview_deploy broker tool—never giving K8s/Helm credentials to the sandbox pod.',
+              label: 'Trusted Preview Broker',
+              code: 'preview_deploy(repo="payments-api", branch="fix/null-coupon-882")\n# Helm/ArgoCD rollout complete (Postgres + Redis seeded)\n# => Ready at https://pr-412.preview.internal'
+            },
+            {
+              title: 'Playwright Visual QA Against Preview',
+              route: 'gVisor Sandbox Pod → HTTPS :443 → preview.internal',
+              badge: 'Allowlisted :443 Only',
+              badgeClass: 'badge-emerald',
+              desc: 'Playwright runs inside the Agent Sandbox against the live full-stack preview URL (via allowlisted Envoy Gateway) and captures checkout_verified.png.',
+              label: 'Playwright E2E Verification',
+              code: 'sandbox_exec("BASE_URL=https://pr-412.preview.internal \\\n  npx playwright test e2e/checkout.spec.ts")\n# => 3 passed (11.4s)\nsandbox_read_file("artifacts/checkout_verified.png", encoding="base64")'
+            },
+            {
+              title: 'Open Verified Draft PR & Reply in Slack',
+              route: 'Frontier Reviewer → GitHub & Slack Thread',
+              badge: 'Draft PR #412 Ready',
+              badgeClass: 'badge-sky',
+              desc: 'Frontier model audits final git diff, opens Draft PR #412 with root-cause summary + Playwright screenshot, and posts the clickable preview link back to Slack.',
+              label: 'Slack Thread Reply',
+              code: 'Draft PR #412 opened: fix(coupons): guard null coupon payloads\n• Preview URL: https://pr-412.preview.internal\n• Unit Tests: 24/24 green · Playwright Checkout E2E: Passed\n• Attached: checkout_verified.png'
+            },
+            {
+              title: '10m Idle → Suspended ($0 CPU/RAM)',
+              route: 'Idle Reaper → K8s Sandbox v1beta1',
+              badge: '$0 Compute Idle',
+              badgeClass: 'badge-sky',
+              desc: 'After 10 minutes waiting on human review, the idle reaper patches operatingMode="Suspended". The gVisor pod terminates ($0 CPU/RAM) while the 10Gi /workspace PVC stays intact.',
+              label: 'Kubernetes Patch',
+              code: 'kubectl patch sandbox slack-17329-882 --type=merge \\\n  -p \'{"spec":{"operatingMode":"Suspended"}}\'\n# Pod terminated -> 0 vCPU, 0 GiB RAM · /workspace PVC retained'
+            },
+            {
+              title: '3 Hours Later: Thread Reply → ~2s Resume!',
+              route: 'Engineer (Same Thread) → Orchestrator → Existing PVC',
+              badge: '~2s Stateful Resume',
+              badgeClass: 'badge-emerald',
+              desc: 'Engineer replies "@agent also handle whitespace-only strings". Orchestrator flips operatingMode="Running", mounts the warm /workspace PVC with .venv & git state intact, pushes the update, and re-verifies preview.',
+              label: 'Stateful Resume Loop',
+              code: 'kubectl patch sandbox slack-17329-882 --type=merge \\\n  -p \'{"spec":{"operatingMode":"Running"}}\'\n# Pod ready with warm /workspace PVC in 2.1s!\n# => Incremental commit pushed to PR #412 & preview re-verified'
+            }
+          ]
+        },
+        flowB: {
+          title: 'Flow B: GitHub PR Review Finisher (@agent on PR Comments)',
+          desc: 'Address code review comments asynchronously without checking out branches locally—reusing the PR\'s suspended workspace PVC.',
+          steps: [
+            {
+              title: 'Reviewer Leaves @agent PR Comment',
+              route: 'Reviewer (GitHub PR #412) → GitHub Webhook',
+              badge: 'PR Comment Trigger',
+              badgeClass: 'badge-violet',
+              desc: 'A senior reviewer leaves inline comments requesting stricter type validation and an edge-case test, then writes "@agent address review comments".',
+              label: 'GitHub Webhook Payload',
+              code: 'event: pull_request_review_comment\nrepo:  payments-api · pr: #412\nbody:  "@agent address review comments and add whitespace test"'
+            },
+            {
+              title: 'Lookup & Wake Suspended SandboxClaim',
+              route: 'Event Router → GKE agent-sandboxes',
+              badge: '~2s PVC Wake',
+              badgeClass: 'badge-emerald',
+              desc: 'Event Router resolves (payments-api, pr=412) to its existing Suspended SandboxClaim and transitions operatingMode="Running".',
+              label: 'Claim Resolution',
+              code: 'thread_store.get(key="github:payments-api:pr-412")\n# Found claim: pr-payments-412 (state: Suspended)\n# Patched operatingMode="Running" -> /workspace mounted in 1.9s'
+            },
+            {
+              title: 'Ingest Diff + Review Context & Patch',
+              route: 'Agent Worker → computer-control-mcp',
+              badge: 'Scoped Edits',
+              badgeClass: 'badge-sky',
+              desc: 'Orchestrator injects the PR diff and inline review threads into the LLM loop, applies surgical patches via sandbox_write_file, and runs linters + unit tests.',
+              label: 'In-Pod Verification',
+              code: 'sandbox_exec("uv run ruff check . && uv run pytest -q")\n# All lint checks passed · 26 passed in 1.95s'
+            },
+            {
+              title: 'Push Clean Commit & Resolve Thread',
+              route: 'Scoped Broker → GitHub PR #412',
+              badge: 'Commit Pushed',
+              badgeClass: 'badge-emerald',
+              desc: 'Broker pushes a clean fixup commit to the PR branch, optionally refreshes the ephemeral preview, and replies directly on the GitHub comment thread with commit SHA.',
+              label: 'GitHub PR Reply',
+              code: 'Addressed review feedback in commit `9c4e1b2`:\n- Trimmed whitespace-only coupon inputs before schema parse\n- Added `test_whitespace_coupon_rejected` (26/26 passing)'
+            }
+          ]
+        },
+        flowC: {
+          title: 'Flow C: #incidents First-Responder Triage (60s Read-Only Mode)',
+          desc: 'Automated incident triage triggered by PagerDuty/Alertmanager—delivering suspect commit & root cause before on-call opens their laptop.',
+          steps: [
+            {
+              title: 'Alert Fires in #incidents',
+              route: 'Alertmanager / PagerDuty → Event Router',
+              badge: 'T+0s Alert Trigger',
+              badgeClass: 'badge-rose',
+              desc: 'High 5xx spike alert lands in #incidents for checkout-service. Event Router launches a Read-Only Triage Worker immediately.',
+              label: 'PagerDuty Alert',
+              code: '[FIRING] checkout-service 5xx_rate > 2.5% (prod-us-central1)\nSentry Issue: #9041 · KeyError: "tax_region" in pricing.py:148'
+            },
+            {
+              title: 'Claim Warm Pod in Read-Only Mode',
+              route: 'Orchestrator → SandboxWarmPool',
+              badge: 'T+1s Read-Only',
+              badgeClass: 'badge-emerald',
+              desc: 'Claims a warm gVisor pod in <1s and performs a shallow read-only checkout of main. Write/push/deploy tools are completely disabled in this policy profile.',
+              label: 'Policy Profile: INCIDENT_READONLY',
+              code: 'allowed_tools: [sandbox_exec(ro), sandbox_read_file, sentry_get_trace,\n                loki_query_logs, list_recent_deploys]\ndisabled_tools: [github_upsert_pr, preview_deploy, git_push]'
+            },
+            {
+              title: 'Correlate Logs, Deploys & Git Blame',
+              route: 'Orchestrator Broker + gVisor Pod',
+              badge: 'T+28s Correlation',
+              badgeClass: 'badge-sky',
+              desc: 'Agent queries recent deployments and Sentry stacktraces via trusted read-only broker tools, then runs git log/blame inside the sandbox to pinpoint the exact commit.',
+              label: 'Root-Cause Analysis',
+              code: 'list_recent_deploys("checkout-service", window="2h")\n# => deploy v2.41.0 (sha 7a2d9f1) rolled out 14m ago\nsandbox_exec("git show 7a2d9f1 -- src/pricing.py")\n# Removed .get("tax_region") fallback for EU guest checkouts'
+            },
+            {
+              title: 'Post 60-Second Triage Brief in Thread',
+              route: 'Orchestrator → Slack #incidents',
+              badge: 'T+52s Brief Posted',
+              badgeClass: 'badge-amber',
+              desc: 'Before the on-call engineer even opens their IDE, the agent posts the suspect PR/commit, exact line number, blast radius, and a one-click option to spawn a hotfix Draft PR.',
+              label: 'Slack #incidents Thread Reply',
+              code: 'Automated Triage (52s · Read-Only):\n• Suspect Commit: `7a2d9f1` (PR #398 deployed 14m ago)\n• Location: `src/pricing.py:148` (unhandled missing tax_region)\n• Next Action: Reply `@agent open hotfix PR` or rollback to v2.40.9'
+            }
+          ]
+        },
+        flowD: {
+          title: 'Flow D: Parallel 15-Repo Fleet Migration',
+          desc: 'Fan out repetitive platform upgrades across 15 repositories simultaneously in isolated gVisor pods—turning a 2-week sprint into 15 minutes.',
+          steps: [
+            {
+              title: 'Platform Engineer Launches Batch Spec',
+              route: 'CLI / Slack → Orchestrator Batch Controller',
+              badge: '15 Target Repos',
+              badgeClass: 'badge-violet',
+              desc: 'Engineer defines a fleet migration prompt: "Upgrade internal auth middleware v2 → v3 across 15 services and migrate token verifier imports."',
+              label: 'Fleet Batch Trigger',
+              code: 'fleet_migrate --repos=service-list-15.txt \\\n  --prompt="Upgrade internal-auth-mw v2 -> v3 & update tests" \\\n  --concurrency=15 --branch="chore/auth-mw-v3"'
+            },
+            {
+              title: 'Burst Claim 15 Isolated gVisor Pods',
+              route: 'Orchestrator → SandboxWarmPool + Spot Autoscaler',
+              badge: '5 Instant + 10 Burst',
+              badgeClass: 'badge-emerald',
+              desc: 'First 5 repos claim WarmPool pods in <1s; remaining 10 cold-start in ~2–3s via GKE Image Streaming on Spot e2-standard-8 nodes. Zero cross-pod network visibility.',
+              label: 'Parallel Sandbox Fan-Out',
+              code: 'Claimed 5 warm pods (0.7s) + 10 image-streamed pods (2.6s)\nActive gVisor Pods: 15/15 · NetworkPolicy: Managed (Isolated)'
+            },
+            {
+              title: 'Independent Edit & Test Verification',
+              route: '15 Stateless Workers → 15 gVisor Pods',
+              badge: 'Parallel Execution',
+              badgeClass: 'badge-sky',
+              desc: 'Each worker gets a single-repo 1h token and runs repo-specific dependency upgrades, codemods, and full unit/contract test suites independently.',
+              label: 'Fleet Live Matrix',
+              code: '[13/15 GREEN] billing-api, orders-api, users-api, ledger-svc...\n[ 2/15 RETRY] legacy-webhooks (fixing strict mypy typing)\nTotal elapsed: 6m 40s · Spot compute cost: ~$0.38'
+            },
+            {
+              title: '15 Consistent Draft PRs + Summary Table',
+              route: 'Scoped Broker → GitHub & Slack Report',
+              badge: '15 PRs Opened',
+              badgeClass: 'badge-amber',
+              desc: 'Orchestrator opens 15 uniform Draft PRs with test logs attached, suspends all 15 sandboxes to $0 CPU while service owners review, and posts a tracking dashboard.',
+              label: 'Fleet Migration Summary',
+              code: 'Fleet Upgrade Complete: 15/15 Draft PRs opened (14 green, 1 flagged)\nAll 15 workspaces moved to Suspended ($0 CPU/RAM) awaiting owner review.'
+            }
+          ]
+        }
+      };
+
+      let activeWfKey = 'flowA';
+      let activeStepIdx = 0;
+      let autoPlayTimer = null;
+
+      const wfTabs = document.querySelectorAll('.wf-tab');
+      const wfHeaderTitle = document.getElementById('wfHeaderTitle');
+      const wfHeaderDesc = document.getElementById('wfHeaderDesc');
+      const wfTimeline = document.getElementById('wfTimeline');
+      const wfDetailCard = document.getElementById('wfDetailCard');
+      const wfPrevBtn = document.getElementById('wfPrevBtn');
+      const wfNextBtn = document.getElementById('wfNextBtn');
+      const wfPlayBtn = document.getElementById('wfPlayBtn');
+      const wfResetBtn = document.getElementById('wfResetBtn');
+
+      function stopAutoPlay() {
+        if (autoPlayTimer) {
+          clearInterval(autoPlayTimer);
+          autoPlayTimer = null;
+        }
+        wfPlayBtn.textContent = '▶ Auto-Play';
+      }
+
+      function renderWorkflow() {
+        const wf = WORKFLOWS[activeWfKey];
+        const step = wf.steps[activeStepIdx];
+
+        wfHeaderTitle.textContent = wf.title;
+        wfHeaderDesc.textContent = wf.desc;
+
+        wfTimeline.innerHTML = wf.steps.map((s, idx) => {
+          const isActive = idx === activeStepIdx;
+          const isDone = idx < activeStepIdx;
+          return (
+            '<button type="button" class="step-btn' +
+              (isActive ? ' active' : '') +
+              (isDone ? ' done' : '') +
+              '" data-step-idx="' + idx + '">' +
+              '<span class="step-num">' + (isDone ? '✓' : (idx + 1)) + '</span>' +
+              '<div>' +
+                '<div class="step-title">' + s.title + '</div>' +
+                '<div class="step-route">' + s.route + '</div>' +
+              '</div>' +
+            '</button>'
+          );
+        }).join('');
+
+        wfTimeline.querySelectorAll('.step-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            stopAutoPlay();
+            activeStepIdx = Number(btn.getAttribute('data-step-idx'));
+            renderWorkflow();
+          });
+        });
+
+        wfDetailCard.innerHTML =
+          '<div class="step-detail-top">' +
+            '<span class="badge badge-sky">Step ' + (activeStepIdx + 1) + ' of ' + wf.steps.length + '</span>' +
+            '<span class="badge ' + step.badgeClass + '">' + step.badge + '</span>' +
+          '</div>' +
+          '<div class="step-detail-title">' + step.title + '</div>' +
+          '<div style="font-family:var(--font-mono); font-size:0.75rem; color:var(--accent-sky);">' + step.route + '</div>' +
+          '<p class="step-detail-desc">' + step.desc + '</p>' +
+          '<div class="terminal-box">' +
+            '<div class="terminal-bar">' +
+              '<div class="terminal-dots"><span></span><span></span><span></span></div>' +
+              '<span>' + step.label + '</span>' +
+            '</div>' +
+            '<div class="terminal-body">' + escapeHtml(step.code) + '</div>' +
+          '</div>';
+
+        wfPrevBtn.disabled = activeStepIdx === 0;
+        wfPrevBtn.style.opacity = activeStepIdx === 0 ? '0.45' : '1';
+        wfNextBtn.disabled = activeStepIdx === wf.steps.length - 1;
+        wfNextBtn.style.opacity = activeStepIdx === wf.steps.length - 1 ? '0.45' : '1';
+      }
+
+      wfTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          stopAutoPlay();
+          wfTabs.forEach((t) => {
+            t.classList.remove('active');
+            t.setAttribute('aria-selected', 'false');
+          });
+          tab.classList.add('active');
+          tab.setAttribute('aria-selected', 'true');
+          activeWfKey = tab.getAttribute('data-wf');
+          activeStepIdx = 0;
+          renderWorkflow();
+        });
+      });
+
+      wfPrevBtn.addEventListener('click', () => {
+        stopAutoPlay();
+        if (activeStepIdx > 0) {
+          activeStepIdx -= 1;
+          renderWorkflow();
+        }
+      });
+
+      wfNextBtn.addEventListener('click', () => {
+        stopAutoPlay();
+        const max = WORKFLOWS[activeWfKey].steps.length - 1;
+        if (activeStepIdx < max) {
+          activeStepIdx += 1;
+          renderWorkflow();
+        }
+      });
+
+      wfResetBtn.addEventListener('click', () => {
+        stopAutoPlay();
+        activeStepIdx = 0;
+        renderWorkflow();
+      });
+
+      wfPlayBtn.addEventListener('click', () => {
+        if (autoPlayTimer) {
+          stopAutoPlay();
+          return;
+        }
+        const max = WORKFLOWS[activeWfKey].steps.length - 1;
+        if (activeStepIdx >= max) activeStepIdx = 0;
+        renderWorkflow();
+        wfPlayBtn.textContent = '⏸ Pause';
+        autoPlayTimer = setInterval(() => {
+          const currMax = WORKFLOWS[activeWfKey].steps.length - 1;
+          if (activeStepIdx < currMax) {
+            activeStepIdx += 1;
+            renderWorkflow();
+          } else {
+            stopAutoPlay();
+          }
+        }, 2600);
+      });
+
+      renderWorkflow();
+
+      /* =========================================================
+       * 3. LIFECYCLE STATE MACHINE VISUALIZER
+       * ========================================================= */
+      const LIFECYCLE_STATES = {
+        warm: {
+          podStatus: 'Running (Idle Spare)',
+          cpuRam: 'Minimal Reserved (Spot)',
+          pvcStatus: 'Bound (Empty 10Gi)',
+          operatingMode: 'Running (Unclaimed)',
+          triggers: [
+            { label: 'Claim via Slack @agent (<1s) →', target: 'running' }
+          ],
+          patchLabel: 'SandboxWarmPool Provisioning',
+          patchCode: 'apiVersion: extensions.agents.x-k8s.io/v1beta1\nkind: SandboxWarmPool\nspec:\n  replicas: 5 # Scales to 0 off-hours\n  sandboxTemplateRef:\n    name: devbox-gvisor-template'
+        },
+        running: {
+          podStatus: 'Running (gVisor runsc)',
+          cpuRam: 'Active (2 vCPU / 4 GiB)',
+          pvcStatus: 'Mounted at /workspace',
+          operatingMode: 'Running (Claimed)',
+          triggers: [
+            { label: 'Idle > 10 min → Suspend ($0 CPU)', target: 'suspended' },
+            { label: 'PR Merged / TTL > 48h → GC', target: 'deleted' }
+          ],
+          patchLabel: 'Active SandboxClaim Adopted (<1s)',
+          patchCode: 'apiVersion: extensions.agents.x-k8s.io/v1beta1\nkind: Sandbox\nmetadata:\n  labels:\n    sandbox.mcp/owner-hash: "9f86d081884c7d65"\nspec:\n  operatingMode: Running # WarmPool immediately replenishes spare'
+        },
+        suspended: {
+          podStatus: 'Terminated (No Container)',
+          cpuRam: '$0.00 / hr (0 vCPU, 0 RAM)',
+          pvcStatus: 'Retained (/workspace intact)',
+          operatingMode: 'Suspended',
+          triggers: [
+            { label: 'Thread Reply → Resume (~2s) ←', target: 'running' },
+            { label: 'PR Closed / TTL > 48h → GC', target: 'deleted' }
+          ],
+          patchLabel: 'Idle Reaper Patch (operatingMode: Suspended)',
+          patchCode: 'kubectl patch sandbox pr-payments-412 -n agent-sandboxes \\\n  --type=merge -p \'{"spec":{"operatingMode":"Suspended"}}\'\n# Zero compute burn while awaiting human code review!\n# node_modules, .venv, and git branch preserved on 10Gi PVC.'
+        },
+        deleted: {
+          podStatus: 'Deleted (Never Recycled)',
+          cpuRam: '$0.00 / hr',
+          pvcStatus: 'Deleted via OwnerReference GC',
+          operatingMode: 'Terminated',
+          triggers: [
+            { label: 'Provision Fresh WarmSpare ↻', target: 'warm' }
+          ],
+          patchLabel: 'PR Close / 48h Hard TTL Garbage Collection',
+          patchCode: 'kubectl delete sandboxclaim pr-payments-412 -n agent-sandboxes\n# Kubernetes OwnerReferences cascade-delete:\n#   1. Sandbox CR\n#   2. gVisor Pod (permanently destroyed)\n#   3. /workspace 10Gi PVC (zero lingering disk cost)'
+        }
+      };
+
+      const stateNodes = document.querySelectorAll('#lifecycleStates .state-node');
+      const lifecycleTriggers = document.getElementById('lifecycleTriggers');
+      const lifecycleTelemetry = document.getElementById('lifecycleTelemetry');
+      const lifecyclePatchLabel = document.getElementById('lifecyclePatchLabel');
+      const lifecyclePatchBody = document.getElementById('lifecyclePatchBody');
+
+      function renderLifecycle(stateKey) {
+        const st = LIFECYCLE_STATES[stateKey];
+        if (!st) return;
+
+        stateNodes.forEach((n) => {
+          n.classList.toggle('active', n.getAttribute('data-state') === stateKey);
+        });
+
+        lifecycleTriggers.innerHTML = st.triggers.map((t) =>
+          '<button type="button" class="btn-primary" data-next-state="' + t.target + '">' + t.label + '</button>'
+        ).join('');
+
+        lifecycleTriggers.querySelectorAll('button').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            renderLifecycle(btn.getAttribute('data-next-state'));
+          });
+        });
+
+        lifecycleTelemetry.innerHTML =
+          '<div class="meta-box"><div class="meta-box-label">Pod Status</div><div class="meta-box-val">' + st.podStatus + '</div></div>' +
+          '<div class="meta-box"><div class="meta-box-label">Compute Burn</div><div class="meta-box-val" style="color:var(--accent-emerald);">' + st.cpuRam + '</div></div>' +
+          '<div class="meta-box"><div class="meta-box-label">/workspace PVC</div><div class="meta-box-val">' + st.pvcStatus + '</div></div>' +
+          '<div class="meta-box"><div class="meta-box-label">operatingMode</div><div class="meta-box-val mono">' + st.operatingMode + '</div></div>';
+
+        lifecyclePatchLabel.textContent = st.patchLabel;
+        lifecyclePatchBody.textContent = st.patchCode;
+      }
+
+      stateNodes.forEach((n) => {
+        n.addEventListener('click', () => renderLifecycle(n.getAttribute('data-state')));
+      });
+      renderLifecycle('running');
+
+      /* =========================================================
+       * 4. LIVE INTERACTIVE TEAM COST CALCULATOR
+       * ========================================================= */
+      const teamSizeSlider = document.getElementById('teamSizeSlider');
+      const tasksPerDaySlider = document.getElementById('tasksPerDaySlider');
+      const tieredRoutingToggle = document.getElementById('tieredRoutingToggle');
+      const spotNodesToggle = document.getElementById('spotNodesToggle');
+      const presetBtns = document.querySelectorAll('.preset-btn');
+
+      const fmtCurrency = (val) => '$' + Math.round(val).toLocaleString('en-US');
+
+      function updateCalculator() {
+        const teamSize = Number(teamSizeSlider.value);
+        const tasksPerDay = Number(tasksPerDaySlider.value);
+        const tiered = tieredRoutingToggle.checked;
+        const useSpot = spotNodesToggle.checked;
+
+        document.getElementById('teamSizeVal').textContent = teamSize + ' engineers';
+        document.getElementById('tasksPerDayVal').textContent = tasksPerDay + ' tasks/day';
+
+        // Commercial SaaS Seat Benchmark: $500 / seat / month
+        const saasMonthly = teamSize * 500;
+
+        // Self-Hosted GKE Spot gVisor Pool sizing:
+        // WarmPool scales gently with team size (3 to 12 warm pods) + peak task burst.
+        // Calibrated to RFC benchmark: at 20 engineers & 30 tasks/day -> ~$65-$80/mo Spot compute + ~$10 PVC.
+        const warmPods = Math.max(3, Math.min(12, Math.round(teamSize * 0.25)));
+        const avgSpotNodes = Math.max(1, (warmPods * 0.24) + (tasksPerDay * 0.022));
+        // e2-standard-8 Spot with off-hours scale-down (~11h/day, 22 workdays = ~242h/mo) ~= $26/node-mo Spot vs ~$82/node-mo On-Demand
+        const nodeUnitMonthly = useSpot ? 36 : 112;
+        const gkeMonthly = Math.round(avgSpotNodes * nodeUnitMonthly);
+
+        // Suspended PVCs: ~1 active/suspended thread PVC (10 GB standard-rwo @ $0.04/GB-mo + overhead) per active thread, auto-GC'd after 48h
+        const activePvcs = Math.max(8, Math.round(teamSize * 0.8 + tasksPerDay * 0.25));
+        const pvcMonthly = Math.max(6, Math.round(activePvcs * 0.48));
+
+        // LLM API Tokens (22 working days/mo):
+        // Tiered Planner (Frontier) + Fast Worker (Flash/Haiku) ~= $0.45/task
+        // All-Frontier (No tiering) ~= $1.85/task
+        const monthlyTasks = tasksPerDay * 22;
+        const tokenPerTask = tiered ? 0.45 : 1.85;
+        const tokenMonthly = Math.round(monthlyTasks * tokenPerTask);
+
+        const infraOnly = gkeMonthly + pvcMonthly;
+        const diyMonthly = infraOnly + tokenMonthly;
+
+        const monthlySavings = Math.max(0, saasMonthly - diyMonthly);
+        const annualSavings = monthlySavings * 12;
+        const savingsPct = saasMonthly > 0 ? ((monthlySavings / saasMonthly) * 100) : 0;
+        const effectivePerTask = monthlyTasks > 0 ? (diyMonthly / monthlyTasks) : 0;
+
+        document.getElementById('monthlySavingsOut').textContent = fmtCurrency(monthlySavings);
+        document.getElementById('annualSavingsOut').textContent = fmtCurrency(annualSavings);
+        document.getElementById('savingsPctOut').textContent = savingsPct.toFixed(1) + '%';
+        document.getElementById('costPerTaskOut').textContent = '$' + effectivePerTask.toFixed(2);
+
+        document.getElementById('saasTotalOut').textContent = fmtCurrency(saasMonthly) + ' / mo';
+        document.getElementById('diyTotalOut').textContent = fmtCurrency(diyMonthly) + ' / mo';
+
+        const maxBar = Math.max(saasMonthly, diyMonthly, 1);
+        document.getElementById('saasBar').style.width = ((saasMonthly / maxBar) * 100).toFixed(1) + '%';
+        document.getElementById('diyBar').style.width = Math.max(3, ((diyMonthly / maxBar) * 100)).toFixed(1) + '%';
+
+        const nodeMax = Math.max(2, Math.ceil(avgSpotNodes * 1.4));
+        document.getElementById('poolSizingNote').textContent =
+          warmPods + ' warm pods, 1–' + nodeMax + ' ' + (useSpot ? 'Spot' : 'On-Demand') + ' nodes';
+        document.getElementById('gkeCostOut').textContent = fmtCurrency(gkeMonthly) + ' / mo';
+
+        document.getElementById('pvcNote').textContent = '~' + activePvcs + ' × 10 GB, 48h GC';
+        document.getElementById('pvcCostOut').textContent = fmtCurrency(pvcMonthly) + ' / mo';
+
+        document.getElementById('tokenNote').textContent =
+          monthlyTasks.toLocaleString('en-US') + ' tasks/mo × $' + tokenPerTask.toFixed(2) + (tiered ? ' tiered' : ' frontier');
+        document.getElementById('tokenCostOut').textContent = fmtCurrency(tokenMonthly) + ' / mo';
+        document.getElementById('infraOnlyOut').textContent = fmtCurrency(infraOnly) + ' / mo';
+
+        presetBtns.forEach((btn) => {
+          const isMatch = Number(btn.getAttribute('data-team')) === teamSize &&
+                          Number(btn.getAttribute('data-tasks')) === tasksPerDay;
+          btn.classList.toggle('active', isMatch);
+        });
+      }
+
+      teamSizeSlider.addEventListener('input', updateCalculator);
+      tasksPerDaySlider.addEventListener('input', updateCalculator);
+      tieredRoutingToggle.addEventListener('change', updateCalculator);
+      spotNodesToggle.addEventListener('change', updateCalculator);
+
+      presetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          teamSizeSlider.value = btn.getAttribute('data-team');
+          tasksPerDaySlider.value = btn.getAttribute('data-tasks');
+          updateCalculator();
+        });
+      });
+
+      updateCalculator();
+
+      /* =========================================================
+       * 5. COPYABLE PRODUCTION SNIPPETS & INTERACTIVE ROADMAP
+       * ========================================================= */
+      const SNIPPETS = {
+        netpol: {
+          lang: 'YAML',
+          filename: 'SandboxTemplate.spec.networkPolicy (Preview Allowlist + RFC1918 Deny)',
+          raw: `networkPolicyManagement: Managed
+networkPolicy:
+  ingress: [] # Default-deny all inbound connections to Agent Sandboxes
+  egress:
+    # 1. Allow DNS resolution
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # 2. Allow HTTPS ONLY to the Ephemeral Preview Ingress Gateway (for Playwright/API tests)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: preview-ingress-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: preview-envoy-gateway
+      ports:
+        - protocol: TCP
+          port: 443
+    # 3. Allow public internet (GitHub, PyPI, npm) while blocking RFC1918 & GCP Metadata IP
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.169.254/32`
+        },
+        gvisor: {
+          lang: 'YAML',
+          filename: 'manifests/overlays/gke/gvisor-patch.yaml',
+          raw: `- op: add
+  path: /spec/podTemplate/spec/runtimeClassName
+  value: gvisor
+- op: replace
+  path: /spec/podTemplate/spec/securityContext
+  value:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+- op: add
+  path: /spec/podTemplate/spec/containers/0/securityContext
+  value:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL`
+        },
+        dockerfile: {
+          lang: 'DOCKERFILE',
+          filename: 'docker/devbox-playwright/Dockerfile (GKE Image Streaming Ready)',
+          raw: `FROM mcr.microsoft.com/playwright/python:v1.51.0-noble
+# Includes Ubuntu 24.04, Python 3.12, Node.js, headless Chromium/Firefox/WebKit
+
+RUN apt-get update && apt-get install -y --no-install-recommends \\
+    git curl jq ripgrep fd-find build-essential ca-certificates \\
+    && rm -rf /var/lib/apt/lists/*
+
+# Install fast Python & JS package managers
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+RUN corepack enable && corepack prepare pnpm@latest --activate
+
+# Non-root user matching GKE gvisor-patch.yaml (uid/gid 1000)
+RUN mkdir -p /workspace \\
+    && usermod -l sandbox -d /workspace ubuntu \\
+    && groupmod -n sandbox ubuntu \\
+    && chown -R 1000:1000 /workspace
+
+ENV HOME=/workspace
+USER 1000:1000
+WORKDIR /workspace
+CMD ["sleep", "infinity"]`
+        }
+      };
+
+      const ROADMAP_DATA = [
+        {
+          id: 'm1',
+          title: 'Milestone 1 — Core Sandbox Engine & MCP Transport',
+          eta: 'Completed',
+          badgeClass: 'badge-emerald',
+          items: [
+            { text: 'kubernetes-sigs/agent-sandbox v1beta1 controller + SandboxTemplate + SandboxWarmPool', done: true },
+            { text: 'computer-control-mcp Host/Orchestrator server over K8s Exec API + binary-safe tar streaming', done: true },
+            { text: 'Kustomize overlays for local kind (runc) and GKE Agent Sandbox (runtimeClassName: gvisor)', done: true }
+          ]
+        },
+        {
+          id: 'm2',
+          title: 'Milestone 2 — Suspend/Resume (PVC) & Golden Devbox',
+          eta: '~3–4 days',
+          badgeClass: 'badge-sky',
+          items: [
+            { text: 'Add volumeClaimTemplates (workspace, 10Gi) to manifests/overlays/gke for persistent /workspace', done: false },
+            { text: 'Add sandbox_suspend and sandbox_resume MCP tools (patching Sandbox.spec.operatingMode)', done: false },
+            { text: 'Build & push Golden Devbox image (git + uv + pnpm + Playwright) with GKE Image Streaming', done: false }
+          ]
+        },
+        {
+          id: 'm3',
+          title: 'Milestone 3 — Slack @agent + GitHub App MVP',
+          eta: '~1 week',
+          badgeClass: 'badge-violet',
+          items: [
+            { text: 'Create internal GitHub App (scoped repos) + Slack App (app_mention & thread message events)', done: false },
+            { text: 'Deploy stateless Python agent-orchestrator connecting Slack ↔ LLM loop ↔ MCP ↔ Draft PRs', done: false },
+            { text: 'Add idle reaper job (suspend after 10m idle; delete claims when PR closes or >48h TTL)', done: false }
+          ]
+        },
+        {
+          id: 'm4',
+          title: 'Milestone 4 — Ephemeral Preview Bridge + Visual QA',
+          eta: '~1 week',
+          badgeClass: 'badge-amber',
+          items: [
+            { text: 'Implement preview_deploy and preview_logs broker tools wrapping ephemeral preview pipelines', done: false },
+            { text: 'Add NetworkPolicy egress rule allowing sandbox pods to reach *.preview.internal:443', done: false },
+            { text: 'Enable automatic Playwright E2E verification + screenshot attachment on agent-authored PRs', done: false }
+          ]
+        }
+      ];
+
+      let activeSnippetKey = 'netpol';
+      const snippetTabs = document.querySelectorAll('.snippet-tab');
+      const snippetLangBadge = document.getElementById('snippetLangBadge');
+      const snippetFileName = document.getElementById('snippetFileName');
+      const copySnippetBtn = document.getElementById('copySnippetBtn');
+      const copyBtnText = document.getElementById('copyBtnText');
+      const snippetBodyContainer = document.getElementById('snippetBodyContainer');
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function highlightCode(raw, lang) {
+        return raw.split('\n').map((line) => {
+          const escaped = escapeHtml(line);
+          if (escaped.trim().startsWith('#')) {
+            return '<span class="tok-comment">' + escaped + '</span>';
+          }
+          if (lang === 'DOCKERFILE') {
+            return escaped.replace(/^(\s*)(FROM|RUN|COPY|ENV|USER|WORKDIR|CMD)\b/, '$1<span class="tok-kw">$2</span>');
+          }
+          // YAML lightweight syntax highlighting
+          let out = escaped.replace(/(#.*)$/, '<span class="tok-comment">$1</span>');
+          out = out.replace(/^(\s*-?\s*)([a-zA-Z0-9_.-]+)(:)/, '$1<span class="tok-key">$2</span>$3');
+          out = out.replace(/:\s*(true|false|Managed|RuntimeDefault|gvisor|ALL|TCP|UDP)(\s|$)/g, ': <span class="tok-str">$1</span>$2');
+          out = out.replace(/:\s*(\d+)(\s|$)/g, ': <span class="tok-num">$1</span>$2');
+          return out;
+        }).join('\n');
+      }
+
+      function getRoadmapMarkdown() {
+        return ROADMAP_DATA.map((m) => {
+          const lines = m.items.map((it) => '- [' + (it.done ? 'x' : ' ') + '] ' + it.text).join('\n');
+          return '### ' + m.title + ' (' + m.eta + ')\n' + lines;
+        }).join('\n\n');
+      }
+
+      function renderRoadmap() {
+        const total = ROADMAP_DATA.reduce((acc, m) => acc + m.items.length, 0);
+        const doneCount = ROADMAP_DATA.reduce((acc, m) => acc + m.items.filter((i) => i.done).length, 0);
+        const pct = Math.round((doneCount / total) * 100);
+
+        const cardsHtml = ROADMAP_DATA.map((m, mIdx) => {
+          const allDone = m.items.every((i) => i.done);
+          const itemsHtml = m.items.map((it, iIdx) =>
+            '<label class="check-item' + (it.done ? ' checked' : '') + '">' +
+              '<input type="checkbox" data-m="' + mIdx + '" data-i="' + iIdx + '"' + (it.done ? ' checked' : '') + ' />' +
+              '<span>' + escapeHtml(it.text) + '</span>' +
+            '</label>'
+          ).join('');
+
+          return (
+            '<div class="milestone-card' + (allDone ? ' completed' : '') + '">' +
+              '<div class="milestone-head">' +
+                '<div class="milestone-title">' + escapeHtml(m.title) + '</div>' +
+                '<span class="badge ' + (allDone ? 'badge-emerald' : m.badgeClass) + '">' + (allDone ? 'Completed' : m.eta) + '</span>' +
+              '</div>' +
+              '<div class="check-list">' + itemsHtml + '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        snippetBodyContainer.innerHTML =
+          '<div class="roadmap-wrap">' +
+            '<div class="roadmap-progress-bar">' +
+              '<div style="font-size:0.85rem; font-weight:600;">Rollout Readiness: <span class="mono" style="color:var(--accent-emerald);">' + doneCount + ' / ' + total + ' items (' + pct + '%)</span></div>' +
+              '<div class="bar-track" style="width:240px; max-width:50%;"><div class="bar-fill diy" style="width:' + pct + '%;"></div></div>' +
+            '</div>' +
+            '<div class="milestone-grid">' + cardsHtml + '</div>' +
+          '</div>';
+
+        snippetBodyContainer.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+          cb.addEventListener('change', () => {
+            const mIdx = Number(cb.getAttribute('data-m'));
+            const iIdx = Number(cb.getAttribute('data-i'));
+            ROADMAP_DATA[mIdx].items[iIdx].done = cb.checked;
+            renderRoadmap();
+          });
+        });
+      }
+
+      function renderSnippetTab() {
+        copySnippetBtn.classList.remove('copied');
+        copyBtnText.textContent = activeSnippetKey === 'roadmap' ? 'Copy Checklist MD' : 'Copy Snippet';
+
+        if (activeSnippetKey === 'roadmap') {
+          snippetLangBadge.textContent = 'ROADMAP';
+          snippetFileName.textContent = '4-Milestone Rollout Checklist (Interactive — Click to Toggle)';
+          renderRoadmap();
+          return;
+        }
+
+        const snip = SNIPPETS[activeSnippetKey];
+        snippetLangBadge.textContent = snip.lang;
+        snippetFileName.textContent = snip.filename;
+        snippetBodyContainer.innerHTML = '<pre class="code-pre"><code>' + highlightCode(snip.raw, snip.lang) + '</code></pre>';
+      }
+
+      snippetTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          snippetTabs.forEach((t) => {
+            t.classList.remove('active');
+            t.setAttribute('aria-selected', 'false');
+          });
+          tab.classList.add('active');
+          tab.setAttribute('aria-selected', 'true');
+          activeSnippetKey = tab.getAttribute('data-snippet');
+          renderSnippetTab();
+        });
+      });
+
+      copySnippetBtn.addEventListener('click', () => {
+        const textToCopy = activeSnippetKey === 'roadmap'
+          ? getRoadmapMarkdown()
+          : SNIPPETS[activeSnippetKey].raw;
+
+        const onSuccess = () => {
+          copySnippetBtn.classList.add('copied');
+          copyBtnText.textContent = 'Copied!';
+          setTimeout(() => {
+            copySnippetBtn.classList.remove('copied');
+            copyBtnText.textContent = activeSnippetKey === 'roadmap' ? 'Copy Checklist MD' : 'Copy Snippet';
+          }, 1800);
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(textToCopy).then(onSuccess).catch(() => {
+            fallbackCopy(textToCopy, onSuccess);
+          });
+        } else {
+          fallbackCopy(textToCopy, onSuccess);
+        }
+      });
+
+      function fallbackCopy(text, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          cb();
+        } catch (_err) {
+          // Ignore clipboard errors in restricted frames
+        }
+        document.body.removeChild(ta);
+      }
+
+      renderSnippetTab();
+    })();
+  </script>
+</body>
+</html>

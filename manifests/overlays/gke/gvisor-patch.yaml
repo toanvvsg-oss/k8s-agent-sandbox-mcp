@@ -1,0 +1,19 @@
+- op: add
+  path: /spec/podTemplate/spec/runtimeClassName
+  value: gvisor
+- op: replace
+  path: /spec/podTemplate/spec/securityContext
+  value:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+- op: add
+  path: /spec/podTemplate/spec/containers/0/securityContext
+  value:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL

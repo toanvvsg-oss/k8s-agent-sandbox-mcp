@@ -181,6 +181,18 @@ networkPolicy:
 - **Interactive CLI usage:** Enforced via OIDC JWT + `sandbox.mcp/owner-hash` label guard (see [docs/team-multi-tenancy.md](team-multi-tenancy.md)).
 - **Slack / PR bot usage:** Every `SandboxClaim` is bound 1-to-1 to a `(source_type, channel_or_repo, thread_id)` key and requester user ID. Private Slack channel invocations restrict status/logs strictly to that channel; sensitive repos can maintain an explicit repo allowlist in the Orchestrator config.
 
+### 5.4 Authentication & Authorization Without Tailscale (OAuth 2.1 PKCE + M2M `On-Behalf-Of`)
+When operating over standard HTTPS Ingress without Tailscale/VPN:
+1. **Human Engineers (Laptops) → Native MCP OAuth 2.1 + PKCE:**
+   - Engineers register `https://sandbox-mcp.example.com/mcp` once; the gateway returns `401` with `/.well-known/oauth-protected-resource` pointing to Google Workspace / Okta / Keycloak.
+   - `agy` / Claude Code completes browser SSO once, caches the refresh token in the OS keyring, and silently auto-refreshes `Authorization: Bearer <JWT>` (validated via IdP JWKS on every request).
+2. **Slack DM / Channel Bots (In-Cluster) → M2M Projected ServiceAccount JWT + `X-On-Behalf-Of`:**
+   - Because Slack DMs originate from a headless server pod (not the engineer's laptop), the Slack Bot Orchestrator authenticates itself via **M2M** using a 1-hour auto-rotated **Kubernetes Projected ServiceAccount Token** (verified by the gateway via `TokenReview` API).
+   - After verifying Slack's `X-Slack-Signature` and mapping the Slack user ID to `alice@example.com`, the bot passes `X-On-Behalf-Of: alice@example.com`.
+   - **Anti-Spoofing Rule:** The gateway **rejects/ignores** `X-On-Behalf-Of` on human OAuth tokens—only the verified `slack-orchestrator` M2M ServiceAccount may delegate user identity.
+   - **Privacy & Phone-to-Laptop Handoff:** Each Slack DM claim is stamped `sandbox.mcp/owner-id = sha256(email)[:32]`, isolating teammates' DMs from each other while allowing an engineer who started a task via Slack DM on their phone to attach to that exact same sandbox from their laptop CLI later.
+3. **Object-Level Authorization:** Every `sandbox_list`, `sandbox_exec`, `sandbox_read_file`, `sandbox_write_file`, and `sandbox_delete` enforces `claim.owner_id == caller.owner_id` (returning constant `Not Found` on mismatch to prevent enumeration) plus per-user concurrent claim quotas (`max 3` for `member`, unlimited for `admin`).
+
 ---
 
 ## 6. Stateful Workspace Lifecycle (`Warm` → `Running` → `Suspended` → `GC`)

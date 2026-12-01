@@ -146,6 +146,7 @@ No code changes are required to move from local `kind` to **GKE Agent Sandbox**:
 
 ---
 
-## Team Multi-Tenancy (15+ Engineers)
+## Team Multi-Tenancy & Autonomous Platform ("DIY Devin")
 
-Running this for a larger engineering team where members **must not access each other's sandboxes** while sharing a single cost-efficient `SandboxWarmPool`? See **[docs/team-multi-tenancy.md](docs/team-multi-tenancy.md)** for the production **In-Cluster Streamable HTTP MCP Gateway + Google OIDC / IAP + Owner-Hash Guard** blueprint.
+- **Multi-Tenant Privacy (15+ Engineers):** Running this for a larger engineering team where members **must not access each other's sandboxes** while sharing a single cost-efficient `SandboxWarmPool`? See **[docs/team-multi-tenancy.md](docs/team-multi-tenancy.md)** for the production **In-Cluster Streamable HTTP MCP Gateway + Google OIDC / IAP + Owner-Hash Guard** blueprint.
+- **Slack / PR Autonomous Coding Platform + Ephemeral App Previews:** Want to wire `@agent` in Slack & GitHub PRs to `computer-control-mcp` + your full-stack Ephemeral App Sandboxes (with PVC suspend/resume and Playwright verification)? See the full RFC in **[docs/autonomous-agent-platform-design.md](docs/autonomous-agent-platform-design.md)**.

@@ -1,6 +1,6 @@
 # Team Multi-Tenancy Architecture (15+ Engineers on GKE Agent Sandbox)
 
-When scaling `computer-control-mcp` from a single workstation PoC to **15+ engineers**, two requirements collide if you rely on raw `kubeconfig` access:
+When scaling `k8s-agent-sandbox-mcp` from a single workstation PoC to **15+ engineers**, two requirements collide if you rely on raw `kubeconfig` access:
 
 1. **Strict Member Privacy:** Engineer A must **never** be able to list, read files from, or `exec` into Engineer B's sandbox pod.
 2. **Shared Warm-Pool Efficiency:** In `kubernetes-sigs/agent-sandbox` (`v1beta1`), `SandboxClaim` and `SandboxWarmPool` must live in the same namespace. Giving 30 engineers 30 separate namespaces with `replicas: 2` each would waste 60 idle pods—whereas a **single shared warm pool** of 5–8 pods can serve 30+ engineers with sub-second checkout.
@@ -20,7 +20,7 @@ flowchart LR
 
     subgraph GCP["Google Cloud / GKE Standard"]
         IAP["Cloud IAP / OIDC Ingress\n(Google Workspace Auth)"]
-        GW["computer-control-mcp Gateway\n(Streamable HTTP + Tenant Guard)"]
+        GW["k8s-agent-sandbox-mcp Gateway\n(Streamable HTTP + Tenant Guard)"]
         Pool["Shared SandboxWarmPool\n(5–8 Pre-Warmed gVisor Pods)"]
         PodA["Claimed Pod (Owner: alice@)\nruntimeClassName: gvisor"]
         PodB["Claimed Pod (Owner: bob@)\nruntimeClassName: gvisor"]
@@ -40,7 +40,7 @@ flowchart LR
 
 ### Layer 1: Zero Direct Kubernetes Access for Engineers
 - Engineers **do not** receive `pods/exec` or `sandboxclaims` RBAC permissions in GKE.
-- Only the in-cluster `computer-control-mcp` Gateway `ServiceAccount` (via Workload Identity / minimal `Role` in `sandbox-pool` namespace) can create `SandboxClaim`s and open `pods/exec` streams.
+- Only the in-cluster `k8s-agent-sandbox-mcp` Gateway `ServiceAccount` (via Workload Identity / minimal `Role` in `sandbox-pool` namespace) can create `SandboxClaim`s and open `pods/exec` streams.
 - Even if an engineer runs `kubectl` with their own Google Cloud credentials, the GKE API server denies direct pod listing and `exec` in `sandbox-pool`.
 
 ### Layer 2: Verified Cryptographic Identity (Google OIDC / Cloud IAP)
@@ -56,7 +56,7 @@ metadata:
   name: mcp-sandbox-8f31c2a0
   namespace: sandbox-pool
   labels:
-    app.kubernetes.io/managed-by: computer-control-mcp
+    app.kubernetes.io/managed-by: k8s-agent-sandbox-mcp
     sandbox.mcp/owner-hash: "9f86d081884c7d659a2feaa0c55ad015" # sha256(sub)[:32]
   annotations:
     sandbox.mcp/owner-email: "alice@company.com"
@@ -117,7 +117,7 @@ agy mcp add \
 
 ## 5. Alternative for Smaller Teams (<15 Engineers): Namespace-per-User
 
-If you prefer **zero gateway infrastructure** and want engineers to run `computer-control-mcp` locally over `stdio`:
+If you prefer **zero gateway infrastructure** and want engineers to run `k8s-agent-sandbox-mcp` locally over `stdio`:
 - Provision one namespace per engineer (`sandbox-alice`, `sandbox-bob`) with a `RoleBinding` granting `sandboxclaims` + `pods/exec` **only** to that engineer's Google Workspace email in their own namespace.
 - Set `SANDBOX_NAMESPACE=sandbox-<username>` and `SandboxWarmPool.spec.replicas: 0` (relying on GKE Image Streaming cold-starts) or `1`.
 - Kubernetes RBAC natively returns `403 Forbidden` on any cross-namespace access attempt.

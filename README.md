@@ -1,4 +1,4 @@
-# `computer-control-mcp`
+# `k8s-agent-sandbox-mcp`
 
 A **Host-Side Orchestrator MCP Server** that gives local AI coding agents (Antigravity, Claude Code, and any MCP-compatible client) isolated, disposable Kubernetes execution environments powered by [`kubernetes-sigs/agent-sandbox`](https://github.com/kubernetes-sigs/agent-sandbox) (`v1beta1`).
 
@@ -56,18 +56,18 @@ agy mcp add \
   --env KUBE_CONTEXT=kind-agent-sandbox-dev \
   --env SANDBOX_NAMESPACE=default \
   --env SANDBOX_WARMPOOL=python-sandbox-warmpool \
-  computer-control \
-  -- uv --directory /path/to/computer-control-mcp run computer-control-mcp
+  k8s-agent-sandbox \
+  -- uv --directory /path/to/k8s-agent-sandbox-mcp run k8s-agent-sandbox-mcp
 ```
 
 ### Claude Code
 
 ```bash
-claude mcp add computer-control \
+claude mcp add k8s-agent-sandbox \
   -e KUBE_CONTEXT=kind-agent-sandbox-dev \
   -e SANDBOX_NAMESPACE=default \
   -e SANDBOX_WARMPOOL=python-sandbox-warmpool \
-  -- uv --directory /path/to/computer-control-mcp run computer-control-mcp
+  -- uv --directory /path/to/k8s-agent-sandbox-mcp run k8s-agent-sandbox-mcp
 ```
 
 Or in `.mcp.json` / MCP client config:
@@ -75,13 +75,13 @@ Or in `.mcp.json` / MCP client config:
 ```json
 {
   "mcpServers": {
-    "computer-control": {
+    "k8s-agent-sandbox": {
       "command": "uv",
       "args": [
         "--directory",
-        "/path/to/computer-control-mcp",
+        "/path/to/k8s-agent-sandbox-mcp",
         "run",
-        "computer-control-mcp"
+        "k8s-agent-sandbox-mcp"
       ],
       "env": {
         "KUBE_CONTEXT": "kind-agent-sandbox-dev",
@@ -149,4 +149,4 @@ No code changes are required to move from local `kind` to **GKE Agent Sandbox**:
 ## Team Multi-Tenancy & Autonomous Platform ("DIY Devin")
 
 - **Multi-Tenant Privacy (15+ Engineers):** Running this for a larger engineering team where members **must not access each other's sandboxes** while sharing a single cost-efficient `SandboxWarmPool`? See **[docs/team-multi-tenancy.md](docs/team-multi-tenancy.md)** for the production **In-Cluster Streamable HTTP MCP Gateway + Google OIDC / IAP + Owner-Hash Guard** blueprint.
-- **Slack / PR Autonomous Coding Platform + Ephemeral App Previews:** Want to wire `@agent` in Slack & GitHub PRs to `computer-control-mcp` + your full-stack Ephemeral App Sandboxes (with PVC suspend/resume and Playwright verification)? See the full RFC in **[docs/autonomous-agent-platform-design.md](docs/autonomous-agent-platform-design.md)**.
+- **Slack / PR Autonomous Coding Platform + Ephemeral App Previews:** Want to wire `@agent` in Slack & GitHub PRs to `k8s-agent-sandbox-mcp` + your full-stack Ephemeral App Sandboxes (with PVC suspend/resume and Playwright verification)? See the full RFC in **[docs/autonomous-agent-platform-design.md](docs/autonomous-agent-platform-design.md)**.

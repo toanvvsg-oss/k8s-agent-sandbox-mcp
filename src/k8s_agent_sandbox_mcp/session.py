@@ -9,8 +9,8 @@ from typing import Any
 
 import anyio
 
-from computer_control_mcp.config import Settings
-from computer_control_mcp.k8s_backend import (
+from k8s_agent_sandbox_mcp.config import Settings
+from k8s_agent_sandbox_mcp.k8s_backend import (
     SESSION_ID_LABEL,
     ClaimSummary,
     K8sSandboxBackend,

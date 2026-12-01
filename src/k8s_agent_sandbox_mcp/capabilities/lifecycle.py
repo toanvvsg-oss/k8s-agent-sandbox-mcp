@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from computer_control_mcp.session import SandboxSessionManager
+from k8s_agent_sandbox_mcp.session import SandboxSessionManager
 
 
 def register_lifecycle_tools(mcp: Any, manager: SandboxSessionManager) -> None:

@@ -1,8 +1,8 @@
-# Architecture Specification: `computer-control-mcp`
+# Architecture Specification: `k8s-agent-sandbox-mcp`
 
 ## 1. Overview & Design Goals
 
-`computer-control-mcp` is a **Host-Side Orchestrator MCP Server** that gives local AI coding agents (Antigravity, Claude Code, etc.) isolated, disposable Kubernetes execution environments powered by [`kubernetes-sigs/agent-sandbox`](https://github.com/kubernetes-sigs/agent-sandbox) (`v1beta1`).
+`k8s-agent-sandbox-mcp` is a **Host-Side Orchestrator MCP Server** that gives local AI coding agents (Antigravity, Claude Code, etc.) isolated, disposable Kubernetes execution environments powered by [`kubernetes-sigs/agent-sandbox`](https://github.com/kubernetes-sigs/agent-sandbox) (`v1beta1`).
 
 ### Core Architectural Properties
 1. **Brain on Host, Hands in Sandbox Pod:** Your AI client stays on your workstation (authenticated with your personal subscription), while untrusted command execution and file manipulation happen inside an isolated Kubernetes `Sandbox` Pod with **zero credentials, tokens, or API keys** inside the container (`automountServiceAccountToken: false`).
@@ -12,7 +12,7 @@
 
 ```mermaid
 flowchart LR
-    Agent["Host AI Agent\n(Antigravity / Claude Code)"] -- "MCP (stdio)" --> MCP["computer-control-mcp\n(Host Python Process)"]
+    Agent["Host AI Agent\n(Antigravity / Claude Code)"] -- "MCP (stdio)" --> MCP["k8s-agent-sandbox-mcp\n(Host Python Process)"]
     MCP -- "CustomObjectsApi\n(SandboxClaim v1beta1)" --> K8sAPI["Kubernetes API Server\n(kind locally / GKE in prod)"]
     MCP -- "CoreV1Api Exec Stream\n(bash + length-framed base64 tar)" --> K8sAPI
     K8sAPI --> Controller["agent-sandbox-controller"]
@@ -25,7 +25,7 @@ flowchart LR
 ## 2. Repository Layout
 
 ```text
-computer-control-mcp/
+k8s-agent-sandbox-mcp/
 ├── mise.toml                          # Local dev tools: kind, kubectl
 ├── pyproject.toml                     # Python >=3.11, mcp, kubernetes!=36.0.0, pydantic
 ├── docs/
@@ -43,7 +43,7 @@ computer-control-mcp/
 │           ├── kustomization.yaml     # Production GKE Agent Sandbox overlay
 │           └── gvisor-patch.yaml      # Adds runtimeClassName: gvisor + non-root securityContext
 ├── src/
-│   └── computer_control_mcp/
+│   └── k8s_agent_sandbox_mcp/
 │       ├── __init__.py
 │       ├── config.py                  # Env-based configuration (Settings)
 │       ├── k8s_backend.py             # K8s CustomObjects + Exec + binary-safe tar transport
@@ -87,7 +87,7 @@ Settings are loaded from environment variables (with sensible defaults for local
 
 ### 4.2 `SandboxClaim` Lifecycle (`extensions.agents.x-k8s.io/v1beta1`)
 1. **Create:** Generate DNS-1123 claim name `mcp-sandbox-<8-char-hex>` if caller omits `name`. Label with:
-   - `app.kubernetes.io/managed-by: computer-control-mcp`
+   - `app.kubernetes.io/managed-by: k8s-agent-sandbox-mcp`
    - `sandbox.mcp/session-id: <uuid>`
    Set `spec.warmPoolRef.name` and `spec.lifecycle.shutdownPolicy = "Delete"` (plus optional `shutdownTime` computed from `ttl_seconds`).
 2. **Wait for Ready:** Poll/watch `sandboxclaims` (`field_selector=f"metadata.name={claim_name}"`) until:

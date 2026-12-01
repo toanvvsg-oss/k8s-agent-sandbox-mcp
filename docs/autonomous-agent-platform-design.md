@@ -1,7 +1,7 @@
 # RFC: Internal Autonomous Coding Platform ("DIY Devin" on GKE Agent Sandbox)
 
 **Target Organization Size:** 15–50+ Engineers  
-**Core Stack:** Slack / GitHub Webhooks · Stateless Agent Orchestrator · `computer-control-mcp` · GKE Agent Sandbox (`gVisor` + `SandboxWarmPool` + `Suspended` PVCs) · Ephemeral App Preview Environments
+**Core Stack:** Slack / GitHub Webhooks · Stateless Agent Orchestrator · `k8s-agent-sandbox-mcp` · GKE Agent Sandbox (`gVisor` + `SandboxWarmPool` + `Suspended` PVCs) · Ephemeral App Preview Environments
 
 ---
 
@@ -49,7 +49,7 @@ flowchart TB
         Router["Event Router & Thread Store\n(Maps Slack thread_ts / PR # ↔ SandboxClaim)"]
         Runner["Stateless Agent Worker Loop\n(Holds Claude / Gemini API Keys)"]
         Broker["Scoped Credential & Preview Broker\n• Mints 1h single-repo GitHub App token\n• Triggers Ephemeral App Deploys\n• Queries read-only Prod Logs/Sentry"]
-        MCP["computer-control-mcp Gateway\n(K8s Exec API + Tenant Guard)"]
+        MCP["k8s-agent-sandbox-mcp Gateway\n(K8s Exec API + Tenant Guard)"]
     end
 
     subgraph ExecPlane["3. Isolated Execution Plane (GKE: agent-sandboxes ns)"]
@@ -113,7 +113,7 @@ sequenceDiagram
 ### Workflow B: GitHub PR Review Finisher (`@agent` on PR Comments)
 1. Reviewer leaves comments on PR #412 and writes `@agent address review comments`.
 2. GitHub webhook hits the **Event Router**, which looks up (or resumes) the `SandboxClaim` mapped to `(repo, pr=412)`.
-3. Orchestrator feeds PR diff + review comments into the LLM loop, applies edits via `computer-control-mcp`, runs tests, pushes a clean commit, and replies on the PR comment thread.
+3. Orchestrator feeds PR diff + review comments into the LLM loop, applies edits via `k8s-agent-sandbox-mcp`, runs tests, pushes a clean commit, and replies on the PR comment thread.
 
 ### Workflow C: `#incidents` First-Responder Triage (Read-Only Mode)
 1. Alertmanager / PagerDuty posts an alert into `#incidents`.
@@ -220,10 +220,10 @@ Keep the LLM's toolset small, composable, and split cleanly between **untrusted 
 
 | Category | Tool Name | Executes Where? | Purpose |
 |---|---|---|---|
-| **Code & Shell (`computer-control-mcp`)** | `sandbox_exec` | Inside Agent Sandbox (`gVisor`) | Run git, linters, unit tests, compilers, curl, Playwright CLI |
-| **Filesystem (`computer-control-mcp`)** | `sandbox_read_file` | Inside Agent Sandbox (`gVisor`) | Read source files or base64 test artifacts/screenshots |
-| **Filesystem (`computer-control-mcp`)** | `sandbox_write_file` | Inside Agent Sandbox (`gVisor`) | Write/patch code or test scripts |
-| **Filesystem (`computer-control-mcp`)** | `sandbox_list_files` | Inside Agent Sandbox (`gVisor`) | Inspect repository tree |
+| **Code & Shell (`k8s-agent-sandbox-mcp`)** | `sandbox_exec` | Inside Agent Sandbox (`gVisor`) | Run git, linters, unit tests, compilers, curl, Playwright CLI |
+| **Filesystem (`k8s-agent-sandbox-mcp`)** | `sandbox_read_file` | Inside Agent Sandbox (`gVisor`) | Read source files or base64 test artifacts/screenshots |
+| **Filesystem (`k8s-agent-sandbox-mcp`)** | `sandbox_write_file` | Inside Agent Sandbox (`gVisor`) | Write/patch code or test scripts |
+| **Filesystem (`k8s-agent-sandbox-mcp`)** | `sandbox_list_files` | Inside Agent Sandbox (`gVisor`) | Inspect repository tree |
 | **Git / SCM Broker** | `repo_checkout_branch` | Orchestrator + Sandbox | Mints scoped 1h token, clones repo into `/workspace`, checks out feature branch |
 | **Git / SCM Broker** | `github_upsert_pr` | Trusted Orchestrator | Pushes branch (via branch-name guard) and creates/updates Draft PR with screenshots |
 | **Ephemeral Preview Broker** | `preview_deploy` | Trusted Orchestrator | Triggers deployment of `(repo, branch, commit_sha)` to your Ephemeral App Sandbox and returns `preview_url` |
@@ -268,17 +268,17 @@ CMD ["sleep", "infinity"]
 
 ### Milestone 1 — Core Sandbox Engine & MCP Transport *(Completed)*
 - [x] `kubernetes-sigs/agent-sandbox` `v1beta1` controller + `SandboxTemplate` + `SandboxWarmPool`.
-- [x] `computer-control-mcp` Host/Orchestrator server over K8s Exec API + binary-safe tar streaming.
+- [x] `k8s-agent-sandbox-mcp` Host/Orchestrator server over K8s Exec API + binary-safe tar streaming.
 - [x] Kustomize overlays for local `kind` (`runc`) and GKE Agent Sandbox (`runtimeClassName: gvisor`).
 
 ### Milestone 2 — Suspend/Resume (`PVC`) & Golden Devbox Image *(~3–4 days)*
 - [ ] Add `volumeClaimTemplates` (`workspace`, 10Gi) to `manifests/overlays/gke` so `/workspace` persists across pod restarts.
-- [ ] Add `sandbox_suspend` and `sandbox_resume` tools to `computer-control-mcp` (patching `Sandbox.spec.operatingMode`).
+- [ ] Add `sandbox_suspend` and `sandbox_resume` tools to `k8s-agent-sandbox-mcp` (patching `Sandbox.spec.operatingMode`).
 - [ ] Build & push the Golden Devbox image (git + `uv` + `pnpm` + Playwright) to Artifact Registry with GKE Image Streaming enabled.
 
 ### Milestone 3 — Slack `@agent` + GitHub App MVP *(~1 week)*
 - [ ] Create internal GitHub App (scoped to selected repos) + Slack App (`app_mention` & thread `message` events).
-- [ ] Build lightweight Python `agent-orchestrator` service in GKE connecting Slack threads ↔ LLM tool loop ↔ `computer-control-mcp` ↔ Draft PR creation.
+- [ ] Build lightweight Python `agent-orchestrator` service in GKE connecting Slack threads ↔ LLM tool loop ↔ `k8s-agent-sandbox-mcp` ↔ Draft PR creation.
 - [ ] Add idle reaper job (suspends sandboxes after 10m idle; deletes claims when PR closes or >48h).
 
 ### Milestone 4 — Ephemeral App Sandbox Bridge + Visual QA *(~1 week)*

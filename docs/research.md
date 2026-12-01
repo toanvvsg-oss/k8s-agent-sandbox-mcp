@@ -178,7 +178,7 @@ claim_manifest = {
     "metadata": {
         "name": claim_name,
         "namespace": namespace,
-        "labels": {"agents.x-k8s.io/created-by": "computer-control-mcp"},
+        "labels": {"agents.x-k8s.io/created-by": "k8s-agent-sandbox-mcp"},
     },
     "spec": {
         "warmPoolRef": {"name": warmpool_name},

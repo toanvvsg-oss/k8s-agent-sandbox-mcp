@@ -19,7 +19,7 @@ from kubernetes import client, config, watch
 from kubernetes.client.rest import ApiException
 from kubernetes.stream import stream
 
-from computer_control_mcp.config import Settings
+from k8s_agent_sandbox_mcp.config import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ SANDBOX_VERSION = "v1beta1"
 SANDBOX_PLURAL = "sandboxes"
 
 MANAGED_BY_LABEL = "app.kubernetes.io/managed-by"
-MANAGED_BY_VALUE = "computer-control-mcp"
+MANAGED_BY_VALUE = "k8s-agent-sandbox-mcp"
 SESSION_ID_LABEL = "sandbox.mcp/session-id"
 
 POD_NAME_ANNOTATION = "agents.x-k8s.io/pod-name"

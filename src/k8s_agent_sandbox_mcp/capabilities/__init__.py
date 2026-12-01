@@ -1,4 +1,4 @@
-"""Pluggable capability registry for computer-control-mcp.
+"""Pluggable capability registry for k8s-agent-sandbox-mcp.
 
 Future computer-use capability modules (e.g., ``gui.py`` for Xvfb/VNC + xdotool
 or ``browser.py`` for Playwright) register here using the same
@@ -10,10 +10,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from computer_control_mcp.capabilities.filesystem import register_filesystem_tools
-from computer_control_mcp.capabilities.lifecycle import register_lifecycle_tools
-from computer_control_mcp.capabilities.shell import register_shell_tools
-from computer_control_mcp.session import SandboxSessionManager
+from k8s_agent_sandbox_mcp.capabilities.filesystem import register_filesystem_tools
+from k8s_agent_sandbox_mcp.capabilities.lifecycle import register_lifecycle_tools
+from k8s_agent_sandbox_mcp.capabilities.shell import register_shell_tools
+from k8s_agent_sandbox_mcp.session import SandboxSessionManager
 
 CapabilityRegistrar = Callable[[Any, SandboxSessionManager], None]
 

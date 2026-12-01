@@ -1,4 +1,4 @@
-"""MCP server entrypoint and lifespan management for computer-control-mcp."""
+"""MCP server entrypoint and lifespan management for k8s-agent-sandbox-mcp."""
 
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ try:
 except ImportError:  # pragma: no cover - compatibility with mcp 1.x
     from mcp.server.fastmcp import FastMCP  # type: ignore[no-redef]
 
-from computer_control_mcp.capabilities import register_all_capabilities
-from computer_control_mcp.config import Settings
-from computer_control_mcp.k8s_backend import K8sSandboxBackend
-from computer_control_mcp.session import SandboxSessionManager
+from k8s_agent_sandbox_mcp.capabilities import register_all_capabilities
+from k8s_agent_sandbox_mcp.config import Settings
+from k8s_agent_sandbox_mcp.k8s_backend import K8sSandboxBackend
+from k8s_agent_sandbox_mcp.session import SandboxSessionManager
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ def create_server(
     @asynccontextmanager
     async def lifespan(_app: Any) -> AsyncIterator[SandboxSessionManager]:
         logger.info(
-            "Starting computer-control-mcp session=%s namespace=%s warmpool=%s",
+            "Starting k8s-agent-sandbox-mcp session=%s namespace=%s warmpool=%s",
             manager.session_id,
             cfg.namespace,
             cfg.warmpool,
@@ -71,12 +71,12 @@ def create_server(
         try:
             yield manager
         finally:
-            logger.info("Shutting down computer-control-mcp session=%s", manager.session_id)
+            logger.info("Shutting down k8s-agent-sandbox-mcp session=%s", manager.session_id)
             with anyio.CancelScope(shield=True):
                 await manager.cleanup_session()
 
     mcp = FastMCP(
-        name="computer-control-mcp",
+        name="k8s-agent-sandbox-mcp",
         instructions=_SERVER_INSTRUCTIONS,
         lifespan=lifespan,
     )
@@ -85,7 +85,7 @@ def create_server(
 
 
 def main() -> None:
-    """CLI entrypoint running computer-control-mcp over stdio."""
+    """CLI entrypoint running k8s-agent-sandbox-mcp over stdio."""
     configure_logging()
     mcp, _ = create_server()
     mcp.run(transport="stdio")

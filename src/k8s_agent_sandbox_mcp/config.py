@@ -1,4 +1,4 @@
-"""Environment-based configuration for computer-control-mcp."""
+"""Environment-based configuration for k8s-agent-sandbox-mcp."""
 
 from __future__ import annotations
 

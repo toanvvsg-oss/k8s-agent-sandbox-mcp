@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from computer_control_mcp.config import Settings
-from computer_control_mcp.k8s_backend import (
+from k8s_agent_sandbox_mcp.config import Settings
+from k8s_agent_sandbox_mcp.k8s_backend import (
     TERMINAL_CLAIM_FAILURE_REASONS,
     ClaimSummary,
     SandboxHandle,
@@ -23,7 +23,7 @@ from computer_control_mcp.k8s_backend import (
     normalize_remote_path,
     validate_claim_name,
 )
-from computer_control_mcp.session import SandboxSessionManager
+from k8s_agent_sandbox_mcp.session import SandboxSessionManager
 
 
 # ---------------------------------------------------------------------------

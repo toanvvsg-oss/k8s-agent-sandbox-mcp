@@ -14,8 +14,8 @@ import pytest
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from computer_control_mcp.config import Settings
-from computer_control_mcp.k8s_backend import K8sSandboxBackend, SandboxNotFoundError
+from k8s_agent_sandbox_mcp.config import Settings
+from k8s_agent_sandbox_mcp.k8s_backend import K8sSandboxBackend, SandboxNotFoundError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 KIND_CONTEXT = "kind-agent-sandbox-dev"
@@ -87,7 +87,7 @@ async def test_e2e_mcp_stdio_against_kind() -> None:
 
     server_params = StdioServerParameters(
         command="uv",
-        args=["run", "computer-control-mcp"],
+        args=["run", "k8s-agent-sandbox-mcp"],
         cwd=str(REPO_ROOT),
         env=env,
     )

@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "computer-control-mcp"
+name = "k8s-agent-sandbox-mcp"
 version = "0.1.0"
 description = "Host-side MCP server orchestrating isolated Kubernetes Agent Sandbox environments"
 readme = "README.md"
@@ -21,10 +21,10 @@ dev = [
 ]
 
 [project.scripts]
-computer-control-mcp = "computer_control_mcp.server:main"
+k8s-agent-sandbox-mcp = "k8s_agent_sandbox_mcp.server:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/computer_control_mcp"]
+packages = ["src/k8s_agent_sandbox_mcp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
